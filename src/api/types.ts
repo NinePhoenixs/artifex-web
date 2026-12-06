@@ -550,7 +550,8 @@ export interface ArticleDraft {
 export interface ReviewReport {
   passed: boolean
   score: number
-  items: { text: string; passed: boolean; reason: string; quote: string }[]
+  /** fix 怎么改；byRule 由程序判（字数）；reused 上一轮已通过、这段没改，沿用 */
+  items: { text: string; passed: boolean; reason: string; quote: string; fix?: string; byRule?: boolean; reused?: boolean }[]
 }
 
 /** 图片组（配图交出），含没画出来的 */
@@ -618,6 +619,8 @@ export interface ProductionJob {
   currentStep: JobStepName
   /** 定稿是哪条步骤结果，没定稿为空 */
   finalResultId: string
+  /** 交付了，但自动修改用完仍有没做到的检查项，要人看一下 */
+  needsReview?: boolean
   steps: JobStepRecord[]
   /** 还没交付为 null */
   deliverable: Deliverable | null
@@ -644,6 +647,8 @@ export interface JobListItem {
   currentStep: JobStepName
   /** 交付物的标题，没交付取最新一稿的；都没有为空 */
   title: string
+  /** 交付了，但自动修改用完仍有没做到的检查项，要人看一下 */
+  needsReview?: boolean
   createdAt: string
   updatedAt: string
 }

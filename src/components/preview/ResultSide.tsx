@@ -44,7 +44,9 @@ export default function ResultSide({ job, runs, c, processOpen, onProcessToggle 
             {report.items.map((it, i) => (
               <li key={i} className={it.passed ? '' : 'bad'}>
                 {it.text}
-                {!it.passed && (it.reason || it.quote) && <small>{it.reason}{it.quote && ` 原句「${it.quote}」`}</small>}
+                {it.byRule && <small>系统计数：{it.reason}</small>}
+                {!it.byRule && !it.passed && (it.reason || it.quote) && <small>{it.reason}{it.quote && ` 原句「${it.quote}」`}</small>}
+                {!it.passed && it.fix && <small>怎么改：{it.fix}</small>}
               </li>
             ))}
           </ul>

@@ -130,6 +130,12 @@ export default function TrialCard({ appId, recipeId, ready, variables = [] }: {
               <CrewProgress job={job} runs={runs} size="sm" />
             </div>
           )}
+          {finished && job?.status === 'success' && job.needsReview && (
+            <Typography.Paragraph>
+              <Tag color="warning">需复核</Tag>
+              <Typography.Text type="secondary">{lastFailedStep(job)?.errorMsg ?? ''}</Typography.Text>
+            </Typography.Paragraph>
+          )}
           {finished && job?.status === 'success' && c && (
             <div
               style={{

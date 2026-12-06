@@ -7,7 +7,7 @@ import { listApps, listCapabilities, listJobs } from '@/api/endpoints'
 import { qk } from '@/api/queryKeys'
 import type { JobListItem } from '@/api/types'
 import { JobDrawer } from '@/components/JobView'
-import { DONE, JOB_STATUS } from '@/components/jobStatus'
+import { DONE, jobTag } from '@/components/jobStatus'
 import QuotaBanner from '@/components/billing/QuotaBanner'
 import AppFormModal from '@/pages/apps/AppFormModal'
 import { brand } from '@/theme'
@@ -149,7 +149,7 @@ function JobRow({ job: j, app, onClick }: { job: JobListItem; app: string; onCli
       onMouseEnter={(e) => (e.currentTarget.style.background = brand.paper)}
       onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
     >
-      <Tag color={JOB_STATUS[j.status].color} style={{ marginInlineEnd: 0 }}>{JOB_STATUS[j.status].label}</Tag>
+      <Tag color={jobTag(j.status, j.needsReview).color} style={{ marginInlineEnd: 0 }}>{jobTag(j.status, j.needsReview).label}</Tag>
       <Typography.Text ellipsis style={{ flex: 1, minWidth: 0 }}>
         {j.title || (DONE.includes(j.status) ? '（没有成稿）' : j.topic ? `正在写：${j.topic}` : '正在写…')}
       </Typography.Text>
