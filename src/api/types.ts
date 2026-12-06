@@ -939,3 +939,49 @@ export interface LoginLog {
   userAgent: string
   createdAt: string
 }
+
+// ---------- AI 调用链路（平台管理 · 观测） ----------
+
+/** 链路节点类型：生产 / 步骤 / Agent / 模型调用 / 工具调用 / 生图 */
+export type TraceKind = 'production' | 'stage' | 'agent' | 'chat' | 'tool' | 'image' | 'other'
+
+/** 链路节点。列树时没有 input / output / attributes，点开单个节点再取。 */
+export interface TraceSpan {
+  spanId: string
+  traceId: string
+  parentSpanId?: string
+  spaceId?: string
+  bizType?: string
+  bizId?: string
+  runId?: string
+  kind: TraceKind
+  name: string
+  status: 'ok' | 'error'
+  errorMsg?: string
+  model?: string
+  inputTokens: number
+  outputTokens: number
+  startedAt: string
+  durationMs: number
+  attributes?: Record<string, unknown>
+  logs?: TraceLog[]
+  input?: string
+  output?: string
+  children?: TraceSpan[]
+}
+
+/** 节点上记的一条日志 */
+export interface TraceLog {
+  time: string
+  level: 'info' | 'warn' | 'error'
+  message: string
+}
+
+/** 观测列表里的一次生产：根节点 + 汇总 */
+export interface TraceSummary extends TraceSpan {
+  chats: number
+  tools: number
+  failedTools: number
+  totalInputTokens: number
+  totalOutputTokens: number
+}

@@ -1,6 +1,8 @@
 import { api, apiUrl } from './client'
 import type {
   AiRun,
+  TraceSpan,
+  TraceSummary,
   SkillDraftResult,
   SkillTemplate,
   DiscoverRequest,
@@ -299,3 +301,11 @@ export const listMySessions = () => api.get<{ items: LoginSession[] }>('/v1/me/s
 export const endMySession = (sessionId: string) => api.del<void>(`/v1/me/sessions/${encodeURIComponent(sessionId)}`)
 export const endOtherSessions = () => api.post<void>('/v1/me/sessions/end-others')
 export const listMyLoginLogs = () => api.get<{ items: LoginLog[] }>('/v1/me/login-logs')
+
+// ---------- AI 调用链路（平台管理 · 观测） ----------
+
+export const listTraces = (q: { failed?: boolean; spaceId?: string; limit?: number } = {}) =>
+  api.get<{ items: TraceSummary[] }>(`/v1/admin/traces${qs({ failed: q.failed ? 'true' : undefined, spaceId: q.spaceId, limit: q.limit })}`)
+export const getTraceTree = (bizType: string, bizId: string) =>
+  api.get<{ items: TraceSpan[] }>(`/v1/admin/traces/${encodeURIComponent(bizType)}/${encodeURIComponent(bizId)}`)
+export const getTraceSpan = (spanId: string) => api.get<TraceSpan>(`/v1/admin/trace-spans/${encodeURIComponent(spanId)}`)
