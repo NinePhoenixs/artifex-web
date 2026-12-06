@@ -2,10 +2,11 @@ import { useMemo, useState } from 'react'
 import { Alert, Button, Card, Empty, Segmented, Skeleton, Tabs, Tag, Typography } from 'antd'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
-import { getTraceSpan, getTraceTree } from '@/api/endpoints'
+import { getTraceSpan, getTraceTree, listTraceScores } from '@/api/endpoints'
 import { qk } from '@/api/queryKeys'
-import type { TraceLog, TraceSpan } from '@/api/types'
+import type { TraceLog, TraceScore, TraceSpan } from '@/api/types'
 import { formatDateTime } from '@/utils/time'
+import { ScorePanel } from './TraceScores'
 import { JOB_RESULT, KIND, MERGED_TOOLS, duration, failReason, kindOf, labelOf, money, pretty, tokens, tryJSON } from './trace'
 
 interface Row {
@@ -40,6 +41,13 @@ export default function TraceDetailPage() {
   const [selected, setSelected] = useState<string>()
   const { data, isLoading } = useQuery({ queryKey: qk.admin('trace', bizType, bizId), queryFn: () => getTraceTree(bizType, bizId) })
   const roots = useMemo(() => data?.items ?? [], [data])
+  const { data: scoreData } = useQuery({ queryKey: qk.admin('trace-scores', bizType, bizId), queryFn: () => listTraceScores(bizType, bizId) })
+  const scoresBySpan = useMemo(() => {
+    const m = new Map<string, TraceScore[]>()
+    for (const s of scoreData?.items ?? []) m.set(s.spanId, [...(m.get(s.spanId) ?? []), s])
+    return m
+  }, [scoreData])
+  const badTotal = (scoreData?.items ?? []).filter((s) => s.label === 'bad').length
 
   const sum = useMemo(() => {
     let start = Infinity, end = 0, chats = 0, tools = 0, failedTools = 0, inTok = 0, outTok = 0, cost = 0
@@ -80,6 +88,7 @@ export default function TraceDetailPage() {
           <Stat label="工具调用">{sum.tools}{sum.failedTools > 0 && <Typography.Text type="danger" style={{ fontSize: 12 }}> {sum.failedTools} 失败</Typography.Text>}</Stat>
           <Stat label="token 输入 / 输出">{tokens(sum.inTok)} / {tokens(sum.outTok)}</Stat>
           <Stat label="花费">{money(sum.cost)}</Stat>
+          <Stat label="标注有问题">{badTotal > 0 ? <Typography.Text type="danger">{badTotal}</Typography.Text> : 0}</Stat>
         </div>
         {root.errorMsg && <Alert type="error" showIcon style={{ marginTop: 12 }} title={failReason(root.errorMsg)} />}
       </Card>
@@ -102,6 +111,7 @@ export default function TraceDetailPage() {
                   </span>
                   <span style={{ fontSize: 11, fontWeight: 600, color: k.color, background: `${k.bar}26`, borderRadius: 4, padding: '0 6px', lineHeight: '18px', flex: 'none' }}>{k.label}</span>
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{labelOf(s)}</span>
+                  <ScoreDot scores={scoresBySpan.get(s.spanId)} />
                   <span style={{ marginLeft: 'auto', paddingLeft: 8, fontSize: 12, flex: 'none', color: bad ? '#C2412D' : 'rgba(0,0,0,.38)' }}>
                     {bad ? '失败' : kindOf(s) === 'chat' ? `${duration(s.durationMs)} · ${tokens(s.inputTokens + s.outputTokens)}` : duration(s.durationMs)}
                   </span>
@@ -113,7 +123,7 @@ export default function TraceDetailPage() {
             )
           })}
         </Card>
-        {current && <SpanDetail spanId={current} />}
+        {current && <SpanDetail spanId={current} bizType={bizType} bizId={bizId} scores={scoresBySpan.get(current) ?? []} />}
       </div>
       <LogList roots={roots} onPick={setSelected} />
     </div>
@@ -153,6 +163,13 @@ function LogList({ roots, onPick }: { roots: TraceSpan[]; onPick: (id: string) =
         : all.map(({ l, s }, i) => <LogLine key={i} l={l} at={s} onPick={() => onPick(s.spanId)} />)}
     </Card>
   )
+}
+
+/** 树上的标注小标记：有问题红点、好绿点 */
+function ScoreDot({ scores }: { scores?: TraceScore[] }) {
+  if (!scores?.length) return null
+  const bad = scores.some((s) => s.label === 'bad')
+  return <span title={bad ? '标了有问题' : '标了好'} style={{ flex: 'none', width: 8, height: 8, borderRadius: 4, background: bad ? '#C2412D' : '#2E7D4F' }} />
 }
 
 function Stat({ label, children }: { label: string; children: React.ReactNode }) {
@@ -220,7 +237,7 @@ function toolOutput(raw?: string): string {
   return pretty(inner ?? raw)
 }
 
-function SpanDetail({ spanId }: { spanId: string }) {
+function SpanDetail({ spanId, bizType, bizId, scores }: { spanId: string; bizType: string; bizId: string; scores: TraceScore[] }) {
   const [raw, setRaw] = useState(false)
   const { data: s, isLoading } = useQuery({ queryKey: qk.admin('trace-span', spanId), queryFn: () => getTraceSpan(spanId) })
   if (isLoading || !s) return <Card><Skeleton active /></Card>
@@ -283,6 +300,10 @@ function SpanDetail({ spanId }: { spanId: string }) {
               options={[{ label: kind === 'chat' ? '按条' : '整理过', value: 'msg' }, { label: '原文', value: 'raw' }]} />}
             {io}
           </>,
+        },
+        {
+          key: 'scores', label: `标注${scores.length ? `（${scores.length}）` : ''}`,
+          children: <ScorePanel spanId={spanId} bizType={bizType} bizId={bizId} scores={scores} />,
         },
         {
           key: 'logs', label: `日志${s.logs?.length ? `（${s.logs.length}）` : ''}`,

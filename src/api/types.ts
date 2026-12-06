@@ -987,6 +987,22 @@ export interface TraceSummary extends TraceSpan {
   totalInputTokens: number
   totalOutputTokens: number
   totalCost: number
+  /** 被人工标「有问题」几次 */
+  badCount: number
+}
+
+/** 打在链路节点上的标注（以后自动评分也是这个结构，source 区分） */
+export interface TraceScore {
+  scoreId: string
+  spanId: string
+  source: 'human' | 'llm' | 'rule'
+  name: string
+  label: 'good' | 'bad' | ''
+  value?: number
+  tags: string[]
+  comment: string
+  scorer: string
+  createdAt: string
 }
 
 /** 观测列表、统计的筛选条件 */

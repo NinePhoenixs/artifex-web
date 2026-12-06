@@ -2,6 +2,7 @@ import { api, apiUrl } from './client'
 import type {
   AiRun,
   TraceFilter,
+  TraceScore,
   TraceSpan,
   TraceStats,
   TraceSummary,
@@ -316,3 +317,8 @@ export const getTraceStats = (f: TraceFilter = {}) => api.get<TraceStats>(`/v1/a
 export const getTraceTree = (bizType: string, bizId: string) =>
   api.get<{ items: TraceSpan[] }>(`/v1/admin/traces/${encodeURIComponent(bizType)}/${encodeURIComponent(bizId)}`)
 export const getTraceSpan = (spanId: string) => api.get<TraceSpan>(`/v1/admin/trace-spans/${encodeURIComponent(spanId)}`)
+export const listTraceScores = (bizType: string, bizId: string) =>
+  api.get<{ items: TraceScore[] }>(`/v1/admin/traces/${encodeURIComponent(bizType)}/${encodeURIComponent(bizId)}/scores`)
+export const addTraceScore = (spanId: string, body: { label: 'good' | 'bad'; tags: string[]; comment: string }) =>
+  api.post<TraceScore>(`/v1/admin/trace-spans/${encodeURIComponent(spanId)}/scores`, body)
+export const deleteTraceScore = (scoreId: string) => api.del<void>(`/v1/admin/trace-scores/${encodeURIComponent(scoreId)}`)

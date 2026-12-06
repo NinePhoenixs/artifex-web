@@ -107,6 +107,7 @@ function TraceList({ filter, spaceName, onOpen }: { filter: TraceFilter; spaceNa
               return <>
                 <Tag color={st.color}>{st.label}</Tag>
                 {attempt > 0 && <Typography.Text type="secondary" style={{ fontSize: 12 }}>返修 {attempt} 次</Typography.Text>}
+                {r.badCount > 0 && <Tag color="error" style={{ marginLeft: 6 }}>标了 {r.badCount} 处有问题</Tag>}
                 {r.errorMsg && <Typography.Paragraph type="danger" ellipsis={{ rows: 1, tooltip: failReason(r.errorMsg) }} style={{ margin: '2px 0 0', fontSize: 12 }}>{failReason(r.errorMsg)}</Typography.Paragraph>}
               </>
             },
