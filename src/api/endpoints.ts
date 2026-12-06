@@ -1,7 +1,9 @@
 import { api, apiUrl } from './client'
 import type {
   AiRun,
+  TraceFilter,
   TraceSpan,
+  TraceStats,
   TraceSummary,
   SkillDraftResult,
   SkillTemplate,
@@ -304,8 +306,13 @@ export const listMyLoginLogs = () => api.get<{ items: LoginLog[] }>('/v1/me/logi
 
 // ---------- AI 调用链路（平台管理 · 观测） ----------
 
-export const listTraces = (q: { failed?: boolean; spaceId?: string; limit?: number } = {}) =>
-  api.get<{ items: TraceSummary[] }>(`/v1/admin/traces${qs({ failed: q.failed ? 'true' : undefined, spaceId: q.spaceId, limit: q.limit })}`)
+const traceQs = (f: TraceFilter) => ({
+  from: f.from, to: f.to, spaceId: f.spaceId, recipeId: f.recipeId, failed: f.failed ? 'true' : undefined,
+  minDurationMs: f.minDurationMs || undefined, q: f.q,
+})
+export const listTraces = (f: TraceFilter & { cursor?: string; limit?: number } = {}) =>
+  api.get<{ items: TraceSummary[]; nextCursor: string }>(`/v1/admin/traces${qs({ ...traceQs(f), cursor: f.cursor || undefined, limit: f.limit })}`)
+export const getTraceStats = (f: TraceFilter = {}) => api.get<TraceStats>(`/v1/admin/trace-stats${qs(traceQs(f))}`)
 export const getTraceTree = (bizType: string, bizId: string) =>
   api.get<{ items: TraceSpan[] }>(`/v1/admin/traces/${encodeURIComponent(bizType)}/${encodeURIComponent(bizId)}`)
 export const getTraceSpan = (spanId: string) => api.get<TraceSpan>(`/v1/admin/trace-spans/${encodeURIComponent(spanId)}`)

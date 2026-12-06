@@ -6,7 +6,7 @@ import { getTraceSpan, getTraceTree } from '@/api/endpoints'
 import { qk } from '@/api/queryKeys'
 import type { TraceLog, TraceSpan } from '@/api/types'
 import { formatDateTime } from '@/utils/time'
-import { JOB_RESULT, KIND, MERGED_TOOLS, duration, failReason, kindOf, labelOf, pretty, tokens, tryJSON } from './trace'
+import { JOB_RESULT, KIND, MERGED_TOOLS, duration, failReason, kindOf, labelOf, money, pretty, tokens, tryJSON } from './trace'
 
 interface Row {
   span: TraceSpan
@@ -42,16 +42,17 @@ export default function TraceDetailPage() {
   const roots = useMemo(() => data?.items ?? [], [data])
 
   const sum = useMemo(() => {
-    let start = Infinity, end = 0, chats = 0, tools = 0, failedTools = 0, inTok = 0, outTok = 0
+    let start = Infinity, end = 0, chats = 0, tools = 0, failedTools = 0, inTok = 0, outTok = 0, cost = 0
     walk(roots, (s) => {
       const t = Date.parse(s.startedAt)
       start = Math.min(start, t)
       end = Math.max(end, t + s.durationMs)
       const k = kindOf(s)
       if (k === 'chat') { chats++; inTok += s.inputTokens; outTok += s.outputTokens }
+      if (k === 'chat' || k === 'image') cost += s.cost ?? 0
       if (k === 'tool' && s.name !== MERGED_TOOLS) { tools++; if (s.status === 'error') failedTools++ }
     })
-    return { start, total: Math.max(end - start, 1), chats, tools, failedTools, inTok, outTok }
+    return { start, total: Math.max(end - start, 1), chats, tools, failedTools, inTok, outTok, cost }
   }, [roots])
 
   const rows = useMemo(() => flatten(roots, folded), [roots, folded])
@@ -78,6 +79,7 @@ export default function TraceDetailPage() {
           <Stat label="模型调用">{sum.chats}</Stat>
           <Stat label="工具调用">{sum.tools}{sum.failedTools > 0 && <Typography.Text type="danger" style={{ fontSize: 12 }}> {sum.failedTools} 失败</Typography.Text>}</Stat>
           <Stat label="token 输入 / 输出">{tokens(sum.inTok)} / {tokens(sum.outTok)}</Stat>
+          <Stat label="花费">{money(sum.cost)}</Stat>
         </div>
         {root.errorMsg && <Alert type="error" showIcon style={{ marginTop: 12 }} title={failReason(root.errorMsg)} />}
       </Card>
@@ -174,6 +176,9 @@ const ROLE: Record<string, { label: string; color: string }> = {
   tool: { label: '工具返回 tool', color: '#9A6A12' },
 }
 
+/** 模型怎么收费：包月、免费的花费是 0，注明一下免得以为没算 */
+const BILLING: Record<string, string> = { plan: '（包月模型）', free: '（免费模型）', metered: '' }
+
 const pre: React.CSSProperties = { margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-all', font: '12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace', background: '#F7F7F9', borderRadius: 8, padding: '10px 12px', maxHeight: 480, overflow: 'auto' }
 
 function Pre({ text }: { text?: string }) {
@@ -257,6 +262,7 @@ function SpanDetail({ spanId }: { spanId: string }) {
     duration(s.durationMs),
     s.model,
     s.inputTokens || s.outputTokens ? `输入 ${s.inputTokens.toLocaleString()} token · 输出 ${s.outputTokens.toLocaleString()} token` : '',
+    kind === 'chat' || kind === 'image' ? `花费 ${money(s.cost)}${BILLING[String(attrs['artifex.billing'] ?? '')] ?? ''}` : '',
     finish ? `结束原因 ${Array.isArray(finish) ? finish.join(',') : String(finish)}` : '',
   ].filter(Boolean).join(' · ')
 

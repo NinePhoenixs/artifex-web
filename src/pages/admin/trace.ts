@@ -2,7 +2,7 @@ import type { TraceKind, TraceSpan } from '@/api/types'
 
 /** 观测页共用：节点的中文名、颜色、耗时和 token 的写法。 */
 
-const STAGE: Record<string, string> = {
+export const STAGE: Record<string, string> = {
   planning: '决策',
   material: '找资料',
   generation: '写',
@@ -81,6 +81,13 @@ export function duration(ms: number): string {
   if (ms < 60_000) return `${(ms / 1000).toFixed(1)}秒`
   const s = Math.round(ms / 1000)
   return `${Math.floor(s / 60)}分${String(s % 60).padStart(2, '0')}秒`
+}
+
+/** 花费（微元）→ ¥0.0123；不到一分钱多留几位 */
+export function money(micro: number): string {
+  if (!micro) return '¥0'
+  const y = micro / 1_000_000
+  return y >= 1 ? `¥${y.toFixed(2)}` : `¥${y.toFixed(4)}`
 }
 
 /** 1.2 万 / 860 */

@@ -961,6 +961,8 @@ export interface TraceSpan {
   model?: string
   inputTokens: number
   outputTokens: number
+  /** 花费，微元（百万分之一元）；包月、免费模型为 0 */
+  cost: number
   startedAt: string
   durationMs: number
   attributes?: Record<string, unknown>
@@ -984,4 +986,41 @@ export interface TraceSummary extends TraceSpan {
   failedTools: number
   totalInputTokens: number
   totalOutputTokens: number
+  totalCost: number
+}
+
+/** 观测列表、统计的筛选条件 */
+export interface TraceFilter {
+  from?: string
+  to?: string
+  spaceId?: string
+  recipeId?: string
+  failed?: boolean
+  minDurationMs?: number
+  q?: string
+}
+
+export interface NameCount {
+  name: string
+  count: number
+}
+
+/** 观测统计 */
+export interface TraceStats {
+  total: number
+  success: number
+  failed: number
+  durationP50: number
+  durationP90: number
+  durationAvg: number
+  inputTokens: number
+  outputTokens: number
+  cost: number
+  chats: number
+  tools: number
+  failedTools: number
+  failedAt: NameCount[]
+  topFailedTools: NameCount[]
+  daily: { date: string; total: number; success: number; failed: number; tokens: number; cost: number }[]
+  truncated: boolean
 }
