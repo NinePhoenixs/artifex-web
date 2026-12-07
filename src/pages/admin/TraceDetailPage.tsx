@@ -153,9 +153,12 @@ function LogLine({ l, at, onPick }: { l: TraceLog; at?: TraceSpan; onPick?: () =
 
 /** 整次生产的日志，按时间排；点右边跳到发生它的节点。 */
 function LogList({ roots, onPick }: { roots: TraceSpan[]; onPick: (id: string) => void }) {
-  const all: { l: TraceLog; s: TraceSpan }[] = []
-  walk(roots, (s) => (s.logs ?? []).forEach((l) => all.push({ l, s })))
-  all.sort((a, b) => Date.parse(a.l.time) - Date.parse(b.l.time))
+  // 点树上的节点会重渲染整页，日志没变就不重新收集、排序
+  const all = useMemo(() => {
+    const out: { l: TraceLog; s: TraceSpan }[] = []
+    walk(roots, (s) => (s.logs ?? []).forEach((l) => out.push({ l, s })))
+    return out.sort((a, b) => Date.parse(a.l.time) - Date.parse(b.l.time))
+  }, [roots])
   return (
     <Card size="small" style={{ marginTop: 12 }} styles={{ body: { padding: '0 0 4px' } }}
       title={<span>日志 <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 400 }}>重跑、整理格式、连不上工具、检查没过、失败原因等；{all.length} 条</Typography.Text></span>}>
