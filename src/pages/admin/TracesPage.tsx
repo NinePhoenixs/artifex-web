@@ -7,7 +7,7 @@ import { qk } from '@/api/queryKeys'
 import type { TraceFilter, TraceSummary } from '@/api/types'
 import { formatDateTime } from '@/utils/time'
 import TraceStatsView from './TraceStatsView'
-import { JOB_RESULT, duration, failReason, labelOf, money, tokens } from './trace'
+import { jobResultOf, duration, failReason, labelOf, money, tokens } from './trace'
 
 const RANGES = [
   { value: '1', label: '今天' },
@@ -102,7 +102,7 @@ function TraceList({ filter, spaceName, onOpen }: { filter: TraceFilter; spaceNa
           {
             title: '结果', key: 'result', width: 240,
             render: (_, r) => {
-              const st = JOB_RESULT[String(r.attributes?.['artifex.job_status'] ?? '')] ?? (r.status === 'error' ? JOB_RESULT.failed : JOB_RESULT.success)
+              const st = jobResultOf(r)
               const attempt = Number(r.attributes?.['artifex.attempt'] ?? 0)
               return <>
                 <Tag color={st.color}>{st.label}</Tag>

@@ -103,6 +103,12 @@ export const JOB_RESULT: Record<string, { label: string; color: string }> = {
   rejected: { label: '拒绝', color: 'warning' },
 }
 
+/** 一次生产的结果：取生产节点记的最终状态，旧记录没有时按节点成败；返修用完交付的标「需复核」 */
+export function jobResultOf(root: TraceSpan): { label: string; color: string } {
+  const st = JOB_RESULT[String(root.attributes?.['artifex.job_status'] ?? '')] ?? (root.status === 'error' ? JOB_RESULT.failed : JOB_RESULT.success)
+  return root.attributes?.['artifex.needs_review'] === true ? { label: `${st.label} · 需复核`, color: 'warning' } : st
+}
+
 /** 失败原因里的步骤名换成中文：「generation: 超过…」→「写：超过…」 */
 export function failReason(msg?: string): string {
   if (!msg) return ''

@@ -142,6 +142,7 @@ function CardTitle({ text, count }: { text: string; count?: number }) {
 }
 
 function JobRow({ job: j, app, onClick }: { job: JobListItem; app: string; onClick: () => void }) {
+  const tag = jobTag(j.status, j.needsReview)
   return (
     <div
       onClick={onClick}
@@ -149,7 +150,7 @@ function JobRow({ job: j, app, onClick }: { job: JobListItem; app: string; onCli
       onMouseEnter={(e) => (e.currentTarget.style.background = brand.paper)}
       onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
     >
-      <Tag color={jobTag(j.status, j.needsReview).color} style={{ marginInlineEnd: 0 }}>{jobTag(j.status, j.needsReview).label}</Tag>
+      <Tag color={tag.color} style={{ marginInlineEnd: 0 }}>{tag.label}</Tag>
       <Typography.Text ellipsis style={{ flex: 1, minWidth: 0 }}>
         {j.title || (DONE.includes(j.status) ? '（没有成稿）' : j.topic ? `正在写：${j.topic}` : '正在写…')}
       </Typography.Text>

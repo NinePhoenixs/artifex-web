@@ -7,7 +7,7 @@ import { qk } from '@/api/queryKeys'
 import type { TraceLog, TraceScore, TraceSpan } from '@/api/types'
 import { formatDateTime } from '@/utils/time'
 import { ScorePanel } from './TraceScores'
-import { JOB_RESULT, KIND, MERGED_TOOLS, duration, failReason, kindOf, labelOf, money, pretty, tokens, tryJSON } from './trace'
+import { jobResultOf, KIND, MERGED_TOOLS, duration, failReason, kindOf, labelOf, money, pretty, tokens, tryJSON } from './trace'
 
 interface Row {
   span: TraceSpan
@@ -70,7 +70,7 @@ export default function TraceDetailPage() {
   if (isLoading) return <Skeleton active />
   if (!root) return <Empty description="这次生产没有链路记录" />
 
-  const result = JOB_RESULT[String(root.attributes?.['artifex.job_status'] ?? '')] ?? (root.status === 'error' ? JOB_RESULT.failed : JOB_RESULT.success)
+  const result = jobResultOf(root)
   const toggle = (id: string) => setFolded((f) => { const n = new Set(f); if (n.has(id)) n.delete(id); else n.add(id); return n })
 
   return (
