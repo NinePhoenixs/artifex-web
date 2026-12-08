@@ -8,6 +8,7 @@ import { useEnums } from '@/hooks/useEnums'
 import { useJobWatch } from '@/hooks/useJobWatch'
 import CrewProgress from './crew/CrewProgress'
 import { revisionCount } from './crew/derive'
+import { lastFailedStep } from './jobArtifacts'
 import { DONE, JOB_STATUS } from './jobStatus'
 import { secondsText } from './usage'
 import ArticlePreview from './preview/ArticlePreview'
@@ -84,7 +85,9 @@ function JobHeader({ job, title }: { job: ProductionJob; title?: string }) {
     job.topic && `主题：${job.topic}`,
     total > 0 && `${secondsText(total)}，${revisions ? `返修 ${revisions} 次` : '没有返修'}`,
   ].filter(Boolean) as string[]
-  const status = job.status === 'success'
+  const status = job.status === 'success' && job.needsReview
+    ? { text: '已交付 · 需复核', fg: '#9A6A12', bg: '#FBF3E2' }
+    : job.status === 'success'
     ? { text: '已交付', fg: '#2E7D4F', bg: '#EAF4EE' }
     : job.status === 'failed'
       ? { text: '没跑成', fg: '#C2412D', bg: '#FBEDEA' }
@@ -99,6 +102,11 @@ function JobHeader({ job, title }: { job: ProductionJob; title?: string }) {
         <div style={{ marginTop: 2, color: 'rgba(0,0,0,.42)', fontSize: 12.5, fontWeight: 400, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {meta.join(' · ')}
         </div>
+        {job.status === 'success' && job.needsReview && (
+          <div style={{ marginTop: 4, color: '#9A6A12', fontSize: 12.5 }}>
+            {lastFailedStep(job)?.errorMsg ?? '自动修改用完，仍有检查项没做到，请人工看一下'}
+          </div>
+        )}
       </div>
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 26, padding: '0 10px', borderRadius: 13, background: status.bg, color: status.fg, fontSize: 12.5, fontWeight: 500, flex: 'none' }}>
         <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'currentColor' }} />

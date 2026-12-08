@@ -7,7 +7,7 @@ import { listApps, listJobs } from '@/api/endpoints'
 import { qk } from '@/api/queryKeys'
 import type { JobListItem } from '@/api/types'
 import { JobDrawer } from '@/components/JobView'
-import { DONE, JOB_STATUS } from '@/components/jobStatus'
+import { DONE, jobTag } from '@/components/jobStatus'
 import { formatRelativeTime } from '@/utils/time'
 
 /**
@@ -49,7 +49,7 @@ export default function JobListPage() {
       title: '状态',
       dataIndex: 'status',
       width: 100,
-      render: (s: JobListItem['status']) => <Tag color={JOB_STATUS[s].color}>{JOB_STATUS[s].label}</Tag>,
+      render: (s: JobListItem['status'], j: JobListItem) => { const t = jobTag(s, j.needsReview); return <Tag color={t.color}>{t.label}</Tag> },
     },
     {
       title: '开始时间',

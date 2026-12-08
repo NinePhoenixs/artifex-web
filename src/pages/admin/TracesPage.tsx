@@ -5,9 +5,9 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { listAdminSpaces, listTraces } from '@/api/endpoints'
 import { qk } from '@/api/queryKeys'
 import type { TraceFilter, TraceSummary } from '@/api/types'
-import { formatDateTime } from '@/utils/time'
+import { formatDateTime, formatShortDateTime } from '@/utils/time'
 import TraceStatsView from './TraceStatsView'
-import { JOB_RESULT, duration, failReason, labelOf, money, tokens } from './trace'
+import { jobResultOf, duration, failReason, labelOf, money, tokens } from './trace'
 
 const RANGES = [
   { value: '1', label: '今天' },
@@ -67,6 +67,9 @@ export default function TracesPage() {
   )
 }
 
+/** 短内容不折行：耗时「14分19秒」、列名「模型调用」 */
+const NOWRAP = { whiteSpace: 'nowrap' } as const
+
 function TraceList({ filter, spaceName, onOpen }: { filter: TraceFilter; spaceName: Map<string, string>; onOpen: (r: TraceSummary) => void }) {
   const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
     queryKey: qk.admin('traces', filter),
@@ -83,44 +86,52 @@ function TraceList({ filter, spaceName, onOpen }: { filter: TraceFilter; spaceNa
         loading={isLoading}
         pagination={false}
         tableLayout="fixed"
-        scroll={{ x: 1240 }}
+        scroll={{ x: 960 }}
+        style={{ fontVariantNumeric: 'tabular-nums' }}
         locale={{ emptyText: '没有符合条件的生产。一次生产跑完才出现在这里，记录留 90 天' }}
         onRow={(r) => ({ onClick: () => onOpen(r), style: { cursor: 'pointer' } })}
         columns={[
           {
-            title: '主题', key: 'topic', width: 260,
-            render: (_, r) => <><Typography.Text strong>{labelOf(r)}</Typography.Text><br /><Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.bizId}</Typography.Text></>,
+            title: '主题', key: 'topic',
+            render: (_, r) => <><Typography.Paragraph strong ellipsis={{ rows: 2, tooltip: labelOf(r) }} style={{ margin: 0 }}>{labelOf(r)}</Typography.Paragraph><Typography.Text type="secondary" ellipsis style={{ display: 'block', fontSize: 12 }}>{r.bizId}</Typography.Text></>,
           },
           {
-            title: '空间 · 应用 · 配方', key: 'where', width: 200,
+            title: '空间 · 应用 · 配方', key: 'where', width: 176,
             render: (_, r) => {
               const a = r.attributes ?? {}
               const sub = [a['artifex.app_name'], a['artifex.recipe_name']].filter(Boolean).join(' · ')
-              return <><Typography.Text ellipsis style={{ maxWidth: 180 }}>{spaceName.get(r.spaceId ?? '') ?? r.spaceId}</Typography.Text><br /><Typography.Text type="secondary" style={{ fontSize: 12 }}>{sub || '—'}</Typography.Text></>
+              return <><Typography.Text ellipsis style={{ display: 'block' }}>{spaceName.get(r.spaceId ?? '') ?? r.spaceId}</Typography.Text><Typography.Text type="secondary" ellipsis={{ tooltip: sub }} style={{ display: 'block', fontSize: 12 }}>{sub || '—'}</Typography.Text></>
             },
           },
           {
-            title: '结果', key: 'result', width: 240,
+            title: '结果', key: 'result', width: 200,
             render: (_, r) => {
-              const st = JOB_RESULT[String(r.attributes?.['artifex.job_status'] ?? '')] ?? (r.status === 'error' ? JOB_RESULT.failed : JOB_RESULT.success)
+              const st = jobResultOf(r)
               const attempt = Number(r.attributes?.['artifex.attempt'] ?? 0)
               return <>
                 <Tag color={st.color}>{st.label}</Tag>
-                {attempt > 0 && <Typography.Text type="secondary" style={{ fontSize: 12 }}>返修 {attempt} 次</Typography.Text>}
+                {attempt > 0 && <Typography.Text type="secondary" style={{ fontSize: 12, marginLeft: 2 }}>返修 {attempt} 次</Typography.Text>}
                 {r.badCount > 0 && <Tag color="error" style={{ marginLeft: 6 }}>标了 {r.badCount} 处有问题</Tag>}
                 {r.errorMsg && <Typography.Paragraph type="danger" ellipsis={{ rows: 1, tooltip: failReason(r.errorMsg) }} style={{ margin: '2px 0 0', fontSize: 12 }}>{failReason(r.errorMsg)}</Typography.Paragraph>}
               </>
             },
           },
-          { title: '耗时', dataIndex: 'durationMs', width: 90, align: 'right', render: (ms: number) => duration(ms) },
-          { title: '模型调用', dataIndex: 'chats', width: 80, align: 'right' },
+          { title: '耗时', dataIndex: 'durationMs', width: 92, align: 'right', render: (ms: number) => <span style={NOWRAP}>{duration(ms)}</span> },
           {
-            title: '工具调用', key: 'tools', width: 100, align: 'right',
-            render: (_, r) => <>{r.tools}{r.failedTools > 0 && <Typography.Text type="danger" style={{ fontSize: 12 }}>（{r.failedTools} 失败）</Typography.Text>}</>,
+            title: '调用', key: 'calls', width: 108, align: 'right',
+            render: (_, r) => <>
+              <div style={NOWRAP}>模型 {r.chats}</div>
+              <div style={NOWRAP}>工具 {r.tools}{r.failedTools > 0 && <Typography.Text type="danger" style={{ fontSize: 12 }}> · {r.failedTools} 失败</Typography.Text>}</div>
+            </>,
           },
-          { title: 'token', key: 'tok', width: 80, align: 'right', render: (_, r) => tokens(r.totalInputTokens + r.totalOutputTokens) },
-          { title: '花费', dataIndex: 'totalCost', width: 80, align: 'right', render: (c: number) => money(c) },
-          { title: '开始时间', dataIndex: 'startedAt', width: 160, render: (d: string) => formatDateTime(d) },
+          {
+            title: <span style={NOWRAP}>token · 花费</span>, key: 'tok', width: 96, align: 'right',
+            render: (_, r) => <>
+              <div style={NOWRAP}>{tokens(r.totalInputTokens + r.totalOutputTokens)}</div>
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>{money(r.totalCost)}</Typography.Text>
+            </>,
+          },
+          { title: '开始时间', dataIndex: 'startedAt', width: 108, render: (d: string) => <span style={NOWRAP} title={formatDateTime(d)}>{formatShortDateTime(d)}</span> },
         ]}
       />
       {hasNextPage && <div style={{ textAlign: 'center', padding: 12 }}><Button onClick={() => void fetchNextPage()} loading={isFetchingNextPage}>加载更多</Button></div>}

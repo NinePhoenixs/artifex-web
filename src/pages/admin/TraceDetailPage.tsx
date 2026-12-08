@@ -7,7 +7,8 @@ import { qk } from '@/api/queryKeys'
 import type { TraceLog, TraceScore, TraceSpan } from '@/api/types'
 import { formatDateTime } from '@/utils/time'
 import { ScorePanel } from './TraceScores'
-import { JOB_RESULT, KIND, MERGED_TOOLS, duration, failReason, kindOf, labelOf, money, pretty, tokens, tryJSON } from './trace'
+import { ATTR_LABEL, KIND_HINT, ProductionView, StageView, stageOutcome } from './TraceSpanContent'
+import { jobResultOf, KIND, MERGED_TOOLS, duration, failReason, kindOf, labelOf, money, pretty, tokens, tryJSON } from './trace'
 
 interface Row {
   span: TraceSpan
@@ -64,13 +65,14 @@ export default function TraceDetailPage() {
   }, [roots])
 
   const rows = useMemo(() => flatten(roots, folded), [roots, folded])
+  const byId = useMemo(() => { const m = new Map<string, TraceSpan>(); walk(roots, (s) => m.set(s.spanId, s)); return m }, [roots])
   const root = roots.find((r) => r.kind === 'production') ?? roots[0]
   const current = selected ?? rows.find((r) => kindOf(r.span) === 'chat')?.span.spanId ?? root?.spanId
 
   if (isLoading) return <Skeleton active />
   if (!root) return <Empty description="这次生产没有链路记录" />
 
-  const result = JOB_RESULT[String(root.attributes?.['artifex.job_status'] ?? '')] ?? (root.status === 'error' ? JOB_RESULT.failed : JOB_RESULT.success)
+  const result = jobResultOf(root)
   const toggle = (id: string) => setFolded((f) => { const n = new Set(f); if (n.has(id)) n.delete(id); else n.add(id); return n })
 
   return (
@@ -94,13 +96,14 @@ export default function TraceDetailPage() {
       </Card>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 46fr) minmax(0, 54fr)', gap: 12, alignItems: 'start' }}>
-        <Card size="small" styles={{ body: { padding: '4px 0' } }} title={<Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 400 }}>调用树（点节点看右边详情）</Typography.Text>}
-          extra={<Typography.Text type="secondary" style={{ fontSize: 12 }}>0 → {duration(sum.total)}</Typography.Text>}>
+        <Card size="small" styles={{ body: { padding: '4px 0' } }} title={<span>调用过程 <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 400 }}>点一行看右边</Typography.Text></span>}
+          extra={<Typography.Text type="secondary" style={{ fontSize: 12 }}>时间轴 0～{duration(sum.total)}</Typography.Text>}>
           {rows.map(({ span: s, depth, hasKids }) => {
             const k = KIND[kindOf(s)]
             const left = ((Date.parse(s.startedAt) - sum.start) / sum.total) * 100
             const width = Math.max((s.durationMs / sum.total) * 100, 0.4)
             const bad = s.status === 'error'
+            const outcome = kindOf(s) === 'stage' ? stageOutcome(s) : undefined
             return (
               <div key={s.spanId} onClick={() => setSelected(s.spanId)}
                 style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 110px', gap: 10, alignItems: 'center', padding: '4px 12px', cursor: 'pointer',
@@ -112,18 +115,18 @@ export default function TraceDetailPage() {
                   <span style={{ fontSize: 11, fontWeight: 600, color: k.color, background: `${k.bar}26`, borderRadius: 4, padding: '0 6px', lineHeight: '18px', flex: 'none' }}>{k.label}</span>
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{labelOf(s)}</span>
                   <ScoreDot scores={scoresBySpan.get(s.spanId)} />
-                  <span style={{ marginLeft: 'auto', paddingLeft: 8, fontSize: 12, flex: 'none', color: bad ? '#C2412D' : 'rgba(0,0,0,.38)' }}>
-                    {bad ? '失败' : kindOf(s) === 'chat' ? `${duration(s.durationMs)} · ${tokens(s.inputTokens + s.outputTokens)}` : duration(s.durationMs)}
+                  <span style={{ marginLeft: 'auto', paddingLeft: 8, fontSize: 12, flex: 'none', color: bad ? (outcome?.color ?? '#C2412D') : 'rgba(0,0,0,.38)' }}>
+                    {bad ? (outcome?.text ?? '失败') : kindOf(s) === 'chat' ? `${duration(s.durationMs)} · ${tokens(s.inputTokens + s.outputTokens)}` : duration(s.durationMs)}
                   </span>
                 </div>
                 <div style={{ position: 'relative', height: 10, background: '#F0F0F2', borderRadius: 3 }}>
-                  <i style={{ position: 'absolute', top: 0, height: 10, borderRadius: 3, left: `${left}%`, width: `${width}%`, background: bad ? '#C2412D' : k.bar }} />
+                  <i style={{ position: 'absolute', top: 0, height: 10, borderRadius: 3, left: `${left}%`, width: `${width}%`, background: bad ? (outcome?.color ?? '#C2412D') : k.bar }} />
                 </div>
               </div>
             )
           })}
         </Card>
-        {current && <SpanDetail spanId={current} bizType={bizType} bizId={bizId} scores={scoresBySpan.get(current) ?? []} />}
+        {current && <SpanDetail spanId={current} node={byId.get(current)} onPick={setSelected} bizType={bizType} bizId={bizId} scores={scoresBySpan.get(current) ?? []} />}
       </div>
       <LogList roots={roots} onPick={setSelected} />
     </div>
@@ -137,7 +140,8 @@ const LEVEL: Record<TraceLog['level'], { label: string; color: string }> = {
 }
 
 /** 去掉日志开头的「[production]」这类模块标记，页面上不需要。 */
-const cleanMsg = (m: string) => m.replace(/^\[\w+\]\s*/, '')
+/** 去掉日志开头的「[production] job job-xxx」，页面上已经知道是哪次生产 */
+const cleanMsg = (m: string) => m.replace(/^\[\w+\]\s*/, '').replace(/^job \S+\s*/, '')
 
 function LogLine({ l, at, onPick }: { l: TraceLog; at?: TraceSpan; onPick?: () => void }) {
   const lv = LEVEL[l.level] ?? LEVEL.info
@@ -201,6 +205,8 @@ const BILLING: Record<string, string> = { plan: '（包月模型）', free: '（
 
 const pre: React.CSSProperties = { margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-all', font: '12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace', background: '#F7F7F9', borderRadius: 8, padding: '10px 12px', maxHeight: 480, overflow: 'auto' }
 
+const section: React.CSSProperties = { fontSize: 12, color: 'rgba(0,0,0,.45)', margin: '14px 0 6px' }
+
 function Pre({ text }: { text?: string }) {
   return text ? <pre style={pre}>{text}</pre> : <Typography.Text type="secondary">（空）</Typography.Text>
 }
@@ -240,7 +246,9 @@ function toolOutput(raw?: string): string {
   return pretty(inner ?? raw)
 }
 
-function SpanDetail({ spanId, bizType, bizId, scores }: { spanId: string; bizType: string; bizId: string; scores: TraceScore[] }) {
+function SpanDetail({ spanId, node, onPick, bizType, bizId, scores }: {
+  spanId: string; node?: TraceSpan; onPick: (id: string) => void; bizType: string; bizId: string; scores: TraceScore[]
+}) {
   const [raw, setRaw] = useState(false)
   const { data: s, isLoading } = useQuery({ queryKey: qk.admin('trace-span', spanId), queryFn: () => getTraceSpan(spanId) })
   if (isLoading || !s) return <Card><Skeleton active /></Card>
@@ -249,34 +257,43 @@ function SpanDetail({ spanId, bizType, bizId, scores }: { spanId: string; bizTyp
   const attrs = s.attributes ?? {}
   const finish = attrs['gen_ai.response.finish_reasons']
 
-  let io: React.ReactNode
-  if (kind === 'chat' && !raw) {
+  const rawView = <>
+    <Typography.Text type="secondary" style={{ fontSize: 12 }}>原始数据：平台记下的原样内容，排查问题时看</Typography.Text>
+    <div style={section}>输入</div><Pre text={pretty(s.input)} />
+    <div style={section}>输出</div><Pre text={pretty(s.output)} />
+  </>
+  let io: React.ReactNode = rawView
+  const stageView = kind === 'stage' ? <StageView span={s} /> : null
+  if (raw) {
+    io = rawView
+  } else if (kind === 'production') {
+    io = <ProductionView span={s} node={node} onPick={onPick} />
+  } else if (kind === 'stage' && stageView) {
+    io = stageView
+  } else if (kind === 'chat') {
     const req = tryJSON(s.input) as { messages?: Msg[] } | undefined
     const rsp = tryJSON(s.output) as { choices?: { message?: Msg }[] } | undefined
     const msgs = req?.messages ?? []
     io = <>
-      <Typography.Text type="secondary" style={{ fontSize: 12 }}>输入：发给模型的全部消息（{msgs.length} 条）</Typography.Text>
-      <div style={{ marginTop: 6 }}>{msgs.map((m, i) => <MessageCard key={i} m={m} />)}</div>
-      <Typography.Text type="secondary" style={{ fontSize: 12 }}>输出：模型这次的回复</Typography.Text>
-      <div style={{ marginTop: 6 }}>{rsp?.choices?.[0]?.message ? <MessageCard m={rsp.choices[0].message} open /> : <Pre text={pretty(s.output)} />}</div>
+      <div style={{ ...section, marginTop: 0 }}>发给模型的全部消息（{msgs.length} 条，点开看全文）</div>
+      <div>{msgs.map((m, i) => <MessageCard key={i} m={m} />)}</div>
+      <div style={section}>模型这次的回复</div>
+      <div>{rsp?.choices?.[0]?.message ? <MessageCard m={rsp.choices[0].message} open /> : <Pre text={pretty(s.output)} />}</div>
     </>
-  } else if (kind === 'tool' && !raw) {
+  } else if (kind === 'tool') {
     io = <>
-      <Typography.Text type="secondary" style={{ fontSize: 12 }}>输入：传给工具的参数</Typography.Text>
-      <div style={{ margin: '6px 0 12px' }}><Pre text={pretty(s.input)} /></div>
-      <Typography.Text type="secondary" style={{ fontSize: 12 }}>输出：工具返回的内容</Typography.Text>
-      <div style={{ marginTop: 6 }}><Pre text={toolOutput(s.output)} /></div>
+      <div style={{ ...section, marginTop: 0 }}>传给工具的参数</div><Pre text={pretty(s.input)} />
+      <div style={section}>工具返回的内容</div><Pre text={toolOutput(s.output)} />
     </>
-  } else {
-    const sys = kind === 'agent' ? String(attrs['gen_ai.system_instructions'] ?? '') : ''
+  } else if (kind === 'agent') {
+    const sys = String(attrs['gen_ai.system_instructions'] ?? '')
     io = <>
-      {sys && <><Typography.Text type="secondary" style={{ fontSize: 12 }}>系统提示词</Typography.Text><div style={{ margin: '6px 0 12px' }}><Pre text={sys} /></div></>}
-      <Typography.Text type="secondary" style={{ fontSize: 12 }}>输入</Typography.Text>
-      <div style={{ margin: '6px 0 12px' }}><Pre text={pretty(s.input)} /></div>
-      <Typography.Text type="secondary" style={{ fontSize: 12 }}>输出</Typography.Text>
-      <div style={{ marginTop: 6 }}><Pre text={pretty(s.output)} /></div>
+      {sys && <details><summary style={{ cursor: 'pointer', ...section, marginTop: 0 }}>工作说明（系统提示词，{sys.length} 字，点开看全文）</summary><Pre text={sys} /></details>}
+      <div style={section}>交给它的任务</div><Pre text={pretty(s.input)} />
+      <div style={section}>它最后交的结果</div><Pre text={pretty(s.output)} />
     </>
   }
+  const canToggle = ['production', 'stage', 'chat', 'tool', 'agent'].includes(kind)
 
   const meta = [
     duration(s.durationMs),
@@ -292,15 +309,18 @@ function SpanDetail({ spanId, bizType, bizId, scores }: { spanId: string; bizTyp
         <span style={{ fontSize: 11, fontWeight: 600, color: k.color, background: `${k.bar}26`, borderRadius: 4, padding: '0 6px', marginRight: 8 }}>{k.label}</span>
         {labelOf(s)}
         <div style={{ fontSize: 12, fontWeight: 400, color: 'rgba(0,0,0,.45)', whiteSpace: 'normal' }}>{meta}</div>
+        <div style={{ fontSize: 12, fontWeight: 400, color: 'rgba(0,0,0,.6)', whiteSpace: 'normal', marginTop: 2 }}>{KIND_HINT[kind]}</div>
       </div>
     }>
-      {s.status === 'error' && <Alert type="error" showIcon style={{ margin: '12px 0' }} title={s.errorMsg || '失败'} />}
+      {s.status === 'error' && (kind === 'stage' && stageOutcome(s).text === '没通过'
+        ? <Alert type="warning" showIcon style={{ margin: '12px 0' }} title="这一轮检查没通过，退回去重写；每条结论见下面" />
+        : <Alert type="error" showIcon style={{ margin: '12px 0' }} title={s.errorMsg || '失败'} />)}
       <Tabs items={[
         {
-          key: 'io', label: '输入输出',
+          key: 'io', label: '内容',
           children: <>
-            {(kind === 'chat' || kind === 'tool') && <Segmented size="small" style={{ marginBottom: 10 }} value={raw ? 'raw' : 'msg'} onChange={(v) => setRaw(v === 'raw')}
-              options={[{ label: kind === 'chat' ? '按条' : '整理过', value: 'msg' }, { label: '原文', value: 'raw' }]} />}
+            {canToggle && <Segmented size="small" style={{ marginBottom: 10 }} value={raw ? 'raw' : 'msg'} onChange={(v) => setRaw(v === 'raw')}
+              options={[{ label: '整理过', value: 'msg' }, { label: '原始数据', value: 'raw' }]} />}
             {io}
           </>,
         },
@@ -314,18 +334,19 @@ function SpanDetail({ spanId, bizType, bizId, scores }: { spanId: string; bizTyp
             : <Typography.Text type="secondary">这一步没有日志</Typography.Text>,
         },
         {
-          key: 'attrs', label: '参数与属性',
-          children: Object.keys(attrs).length === 0 ? <Typography.Text type="secondary">没有其它属性</Typography.Text> : (
+          key: 'attrs', label: '技术详情',
+          children: Object.keys(attrs).length === 0 ? <Typography.Text type="secondary">没有其它字段</Typography.Text> : (<>
+            <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>平台和 AI 框架记下的其它字段（模型参数、工具定义、计费方式等），排查问题时看。</Typography.Paragraph>
             <div style={{ display: 'grid', gridTemplateColumns: 'minmax(140px, 220px) 1fr', gap: '6px 12px', fontSize: 12.5 }}>
               {Object.entries(attrs).sort(([a], [b]) => a.localeCompare(b)).map(([key, v]) => (
                 <div key={key} style={{ display: 'contents' }}>
-                  <span style={{ color: 'rgba(0,0,0,.45)', wordBreak: 'break-all' }}>{key}</span>
+                  <span style={{ color: 'rgba(0,0,0,.45)', wordBreak: 'break-all' }}>{ATTR_LABEL[key] ? <>{ATTR_LABEL[key]}<br /><span style={{ fontSize: 11 }}>{key}</span></> : key}</span>
                   {typeof v === 'string' && v.length > 120 ? <details><summary style={{ cursor: 'pointer' }}>{v.slice(0, 80)}…（{v.length} 字，点开看全文）</summary><Pre text={pretty(v)} /></details>
                     : <span style={{ wordBreak: 'break-all' }}>{typeof v === 'string' ? v : JSON.stringify(v)}</span>}
                 </div>
               ))}
             </div>
-          ),
+          </>),
         },
       ]} />
       {s.runId && <Typography.Text type="secondary" style={{ fontSize: 12 }}>所在 AI 运行：{s.runId}</Typography.Text>}
