@@ -126,7 +126,12 @@ export default function TraceDetailPage() {
             )
           })}
         </Card>
-        {current && <SpanDetail spanId={current} node={byId.get(current)} onPick={setSelected} bizType={bizType} bizId={bizId} scores={scoresBySpan.get(current) ?? []} />}
+        {/* 右边固定在屏幕里，内容再长也只在这一块里滚动，左边的调用过程一直看得到 */}
+        {current && (
+          <div style={{ position: 'sticky', top: 12, maxHeight: 'calc(100vh - 24px)', overflowY: 'auto', borderRadius: 8 }}>
+            <SpanDetail spanId={current} node={byId.get(current)} onPick={setSelected} bizType={bizType} bizId={bizId} scores={scoresBySpan.get(current) ?? []} />
+          </div>
+        )}
       </div>
       <LogList roots={roots} onPick={setSelected} />
     </div>
@@ -223,9 +228,15 @@ function MessageCard({ m, open }: { m: Msg; open?: boolean }) {
       </summary>
       <div style={{ padding: '0 12px 12px' }}>
         {m.reasoning_content && (
-          <div style={{ background: '#F7F5FB', borderLeft: '3px solid #B9A6D6', borderRadius: 6, padding: '8px 10px', marginBottom: 8, whiteSpace: 'pre-wrap', color: '#4E3E68' }}>
-            <div style={{ fontSize: 11.5, color: '#7A5BA6', fontWeight: 600 }}>思考过程</div>{m.reasoning_content}
-          </div>
+          // 思考过程常有几千字：默认收起，点开后在框里滚动
+          <details style={{ background: '#F7F5FB', borderLeft: '3px solid #B9A6D6', borderRadius: 6, padding: '8px 10px', marginBottom: 8, color: '#4E3E68' }}>
+            <summary style={{ cursor: 'pointer', fontSize: 12, color: '#7A5BA6', display: 'flex', gap: 8, minWidth: 0 }}>
+              <b style={{ flex: 'none' }}>思考过程</b>
+              <span style={{ flex: 'none', fontWeight: 400 }}>{m.reasoning_content.length} 字，点开看</span>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, color: 'rgba(78,62,104,.6)' }}>{m.reasoning_content.slice(0, 80)}</span>
+            </summary>
+            <div style={{ whiteSpace: 'pre-wrap', maxHeight: 320, overflow: 'auto', marginTop: 6 }}>{m.reasoning_content}</div>
+          </details>
         )}
         {m.content && <Pre text={pretty(m.content)} />}
         {calls.map((c, i) => (
