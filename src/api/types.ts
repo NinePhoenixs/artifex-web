@@ -550,7 +550,8 @@ export interface ArticleDraft {
 export interface ReviewReport {
   passed: boolean
   score: number
-  items: { text: string; passed: boolean; reason: string; quote: string }[]
+  /** fix 怎么改；byRule 由程序判（字数）；reused 上一轮已通过、这段没改，沿用 */
+  items: { text: string; passed: boolean; reason: string; quote: string; fix?: string; byRule?: boolean; reused?: boolean }[]
 }
 
 /** 图片组（配图交出），含没画出来的 */
@@ -618,6 +619,8 @@ export interface ProductionJob {
   currentStep: JobStepName
   /** 定稿是哪条步骤结果，没定稿为空 */
   finalResultId: string
+  /** 交付了，但自动修改用完仍有没做到的检查项，要人看一下 */
+  needsReview?: boolean
   steps: JobStepRecord[]
   /** 还没交付为 null */
   deliverable: Deliverable | null
@@ -644,6 +647,8 @@ export interface JobListItem {
   currentStep: JobStepName
   /** 交付物的标题，没交付取最新一稿的；都没有为空 */
   title: string
+  /** 交付了，但自动修改用完仍有没做到的检查项，要人看一下 */
+  needsReview?: boolean
   createdAt: string
   updatedAt: string
 }
@@ -938,4 +943,105 @@ export interface LoginLog {
   ip: string
   userAgent: string
   createdAt: string
+}
+
+// ---------- AI 调用链路（平台管理 · 观测） ----------
+
+/** 链路节点类型：生产 / 步骤 / Agent / 模型调用 / 工具调用 / 生图 */
+export type TraceKind = 'production' | 'stage' | 'agent' | 'chat' | 'tool' | 'image' | 'other'
+
+/** 链路节点。列树时没有 input / output / attributes，点开单个节点再取。 */
+export interface TraceSpan {
+  spanId: string
+  traceId: string
+  parentSpanId?: string
+  spaceId?: string
+  bizType?: string
+  bizId?: string
+  runId?: string
+  kind: TraceKind
+  name: string
+  status: 'ok' | 'error'
+  errorMsg?: string
+  model?: string
+  inputTokens: number
+  outputTokens: number
+  /** 花费，微元（百万分之一元）；包月、免费模型为 0 */
+  cost: number
+  startedAt: string
+  durationMs: number
+  attributes?: Record<string, unknown>
+  logs?: TraceLog[]
+  input?: string
+  output?: string
+  children?: TraceSpan[]
+}
+
+/** 节点上记的一条日志 */
+export interface TraceLog {
+  time: string
+  level: 'info' | 'warn' | 'error'
+  message: string
+}
+
+/** 观测列表里的一次生产：根节点 + 汇总 */
+export interface TraceSummary extends TraceSpan {
+  chats: number
+  tools: number
+  failedTools: number
+  totalInputTokens: number
+  totalOutputTokens: number
+  totalCost: number
+  /** 被人工标「有问题」几次 */
+  badCount: number
+}
+
+/** 打在链路节点上的标注（以后自动评分也是这个结构，source 区分） */
+export interface TraceScore {
+  scoreId: string
+  spanId: string
+  source: 'human' | 'llm' | 'rule'
+  name: string
+  label: 'good' | 'bad' | ''
+  value?: number
+  tags: string[]
+  comment: string
+  scorer: string
+  createdAt: string
+}
+
+/** 观测列表、统计的筛选条件 */
+export interface TraceFilter {
+  from?: string
+  to?: string
+  spaceId?: string
+  recipeId?: string
+  failed?: boolean
+  minDurationMs?: number
+  q?: string
+}
+
+export interface NameCount {
+  name: string
+  count: number
+}
+
+/** 观测统计 */
+export interface TraceStats {
+  total: number
+  success: number
+  failed: number
+  durationP50: number
+  durationP90: number
+  durationAvg: number
+  inputTokens: number
+  outputTokens: number
+  cost: number
+  chats: number
+  tools: number
+  failedTools: number
+  failedAt: NameCount[]
+  topFailedTools: NameCount[]
+  daily: { date: string; total: number; success: number; failed: number; tokens: number; cost: number }[]
+  truncated: boolean
 }

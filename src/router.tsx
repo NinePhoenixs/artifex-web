@@ -23,6 +23,8 @@ import AdminPlansPage from '@/pages/admin/AdminPlansPage'
 import AdminSettingsPage from '@/pages/admin/AdminSettingsPage'
 import AdminSpacesPage from '@/pages/admin/AdminSpacesPage'
 import AuditLogsPage from '@/pages/admin/AuditLogsPage'
+import TraceDetailPage from '@/pages/admin/TraceDetailPage'
+import TracesPage from '@/pages/admin/TracesPage'
 import BillingPage from '@/pages/billing/BillingPage'
 import InviteCodesPage from './pages/settings/InviteCodesPage'
 import RequireSession from './session/RequireSession'
@@ -54,6 +56,8 @@ export const router = createBrowserRouter([
           { path: 'settings', element: <AdminSettingsPage /> },
           { path: 'invite-codes', element: <InviteCodesPage /> },
           { path: 'audit-logs', element: <AuditLogsPage /> },
+          { path: 'traces', element: <TracesPage /> },
+          { path: 'traces/:bizType/:bizId', element: <TraceDetailPage /> },
         ],
       },
       { path: '/', element: <WorkbenchPage /> },

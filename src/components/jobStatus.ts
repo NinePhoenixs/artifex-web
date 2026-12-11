@@ -26,3 +26,9 @@ export const RUN_STATUS: Record<AiRun['status'], { label: string; color: string 
   failed: { label: '失败', color: 'error' },
   over_limit: { label: '超出上限', color: 'warning' },
 }
+
+/** 列表、卡片上的状态标签：交付了但要复核的单独标出来。 */
+export function jobTag(status: JobStatus, needsReview?: boolean): { label: string; color: string } {
+  if (status === 'success' && needsReview) return { label: '需复核', color: 'warning' }
+  return JOB_STATUS[status]
+}

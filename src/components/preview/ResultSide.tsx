@@ -8,6 +8,7 @@ import RunTrace from '@/components/RunTrace'
 import { sumUsage, usageText } from '@/components/usage'
 import { CREW } from '@/components/crew/characters'
 import { CREW_OF, type CrewStep, clock, friendlyError, isRevision } from '@/components/crew/derive'
+import { useSession } from '@/session/SessionContext'
 import { type PreviewContent, absUrl, articleHtml, articleMarkdown, noteText, topicsText } from './content'
 
 /** 成品右侧：拿去用、检查、资料、生产过程。 */
@@ -23,6 +24,7 @@ export default function ResultSide({ job, runs, c, processOpen, onProcessToggle 
   const materials = stepResults(job, 'material_list').at(-1)?.content.items ?? []
   const [refsOpen, setRefsOpen] = useState(false)
   const [traceOpen, setTraceOpen] = useState(false)
+  const { isPlatformAdmin } = useSession()
   const passed = report ? report.items.filter((i) => i.passed).length : 0
 
   return (
@@ -44,7 +46,9 @@ export default function ResultSide({ job, runs, c, processOpen, onProcessToggle 
             {report.items.map((it, i) => (
               <li key={i} className={it.passed ? '' : 'bad'}>
                 {it.text}
-                {!it.passed && (it.reason || it.quote) && <small>{it.reason}{it.quote && ` 原句「${it.quote}」`}</small>}
+                {it.byRule && <small>系统计数：{it.reason}</small>}
+                {!it.byRule && !it.passed && (it.reason || it.quote) && <small>{it.reason}{it.quote && ` 原句「${it.quote}」`}</small>}
+                {!it.passed && it.fix && <small>怎么改：{it.fix}</small>}
               </li>
             ))}
           </ul>
@@ -81,7 +85,11 @@ export default function ResultSide({ job, runs, c, processOpen, onProcessToggle 
               )
             })}
           </ul>
-          {runs.length > 0 && <button type="button" className="pv-more" onClick={() => setTraceOpen(true)}>看 AI 每一步做了什么 ›</button>}
+          <div className="pv-links">
+            {runs.length > 0 && <button type="button" className="pv-more" onClick={() => setTraceOpen(true)}>看 AI 每一步做了什么 ›</button>}
+            {/* 观测只给平台管理员看：完整的提示词、模型回复、工具参数，新标签页打开，不丢当前这篇 */}
+            {isPlatformAdmin && <a className="pv-more" href={`/admin/traces/production/${job.jobId}`} target="_blank" rel="noreferrer">在观测里看完整调用 ↗</a>}
+          </div>
         </Fold>
       )}
 

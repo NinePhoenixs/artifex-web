@@ -1,6 +1,11 @@
 import { api, apiUrl } from './client'
 import type {
   AiRun,
+  TraceFilter,
+  TraceScore,
+  TraceSpan,
+  TraceStats,
+  TraceSummary,
   SkillDraftResult,
   SkillTemplate,
   DiscoverRequest,
@@ -299,3 +304,21 @@ export const listMySessions = () => api.get<{ items: LoginSession[] }>('/v1/me/s
 export const endMySession = (sessionId: string) => api.del<void>(`/v1/me/sessions/${encodeURIComponent(sessionId)}`)
 export const endOtherSessions = () => api.post<void>('/v1/me/sessions/end-others')
 export const listMyLoginLogs = () => api.get<{ items: LoginLog[] }>('/v1/me/login-logs')
+
+// ---------- AI 调用链路（平台管理 · 观测） ----------
+
+const traceQs = (f: TraceFilter) => ({
+  from: f.from, to: f.to, spaceId: f.spaceId, recipeId: f.recipeId, failed: f.failed ? 'true' : undefined,
+  minDurationMs: f.minDurationMs || undefined, q: f.q,
+})
+export const listTraces = (f: TraceFilter & { cursor?: string; limit?: number } = {}) =>
+  api.get<{ items: TraceSummary[]; nextCursor: string }>(`/v1/admin/traces${qs({ ...traceQs(f), cursor: f.cursor || undefined, limit: f.limit })}`)
+export const getTraceStats = (f: TraceFilter = {}) => api.get<TraceStats>(`/v1/admin/trace-stats${qs(traceQs(f))}`)
+export const getTraceTree = (bizType: string, bizId: string) =>
+  api.get<{ items: TraceSpan[] }>(`/v1/admin/traces/${encodeURIComponent(bizType)}/${encodeURIComponent(bizId)}`)
+export const getTraceSpan = (spanId: string) => api.get<TraceSpan>(`/v1/admin/trace-spans/${encodeURIComponent(spanId)}`)
+export const listTraceScores = (bizType: string, bizId: string) =>
+  api.get<{ items: TraceScore[] }>(`/v1/admin/traces/${encodeURIComponent(bizType)}/${encodeURIComponent(bizId)}/scores`)
+export const addTraceScore = (spanId: string, body: { label: 'good' | 'bad'; tags: string[]; comment: string }) =>
+  api.post<TraceScore>(`/v1/admin/trace-spans/${encodeURIComponent(spanId)}/scores`, body)
+export const deleteTraceScore = (scoreId: string) => api.del<void>(`/v1/admin/trace-scores/${encodeURIComponent(scoreId)}`)
