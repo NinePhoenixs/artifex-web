@@ -37,9 +37,9 @@ export default function ForgotPasswordPage() {
 
   return (
     <AuthLayout title="重设密码" subtitle={<>验证码会发到注册邮箱，10 分钟内有效。<Link to="/login">返回登录</Link></>}>
-      {banner && <Alert type="warning" showIcon message={banner} style={{ marginBottom: 20 }} />}
+      {banner && <Alert type="warning" showIcon title={banner} style={{ marginBottom: 20 }} />}
       <Form form={form} layout="vertical" requiredMark={false} onFinish={submit}>
-        <EmailWithCode form={form} purpose="reset_password" onError={onError} />
+        <EmailWithCode form={form} purpose="reset_password" onFeedback={setBanner} />
         <Form.Item label="新密码" name="newPassword" rules={passwordRules} extra="至少 8 位，同时包含字母和数字">
           <Input.Password size="large" autoComplete="new-password" />
         </Form.Item>
