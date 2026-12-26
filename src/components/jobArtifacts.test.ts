@@ -1,6 +1,8 @@
+/** @author Codex 任务观测、原稿与交付物 */
 import { describe, expect, it } from 'vitest'
 import type { ProductionJob } from '@/api/types'
-import { jobArticle, jobImages, lastFailedStep } from './jobArtifacts'
+import { deliveryIssues, imageSummary, jobArticle, jobImages, lastFailedStep, validJobId } from './jobArtifacts'
+import { revisionSummary } from './crew/derive'
 
 const base: ProductionJob = {
   jobId: 'j1', appId: 'a1', recipeId: 'r1', subjectId: 's', topic: '露营', status: 'reviewing', currentStep: 'review',
@@ -10,6 +12,41 @@ const base: ProductionJob = {
 const draft = (n: number) => ({
   resultId: `res-${n}`, format: 'article_draft' as const, files: [],
   content: { title: `第 ${n} 稿`, titleCandidates: [], body: '正文', tags: ['露营'], imageHints: [] },
+})
+
+describe('任务观测', () => {
+  it('观测链接与复用链接只接受单个任务编号', () => {
+    expect(validJobId('job-abc_123')).toBe(true)
+    for (const id of ['', '../files', '%2f', 'a?b', 'j#', 'a/b', 'a'.repeat(129)]) expect(validJobId(id)).toBe(false)
+  })
+
+  it('旧任务开了配图但未执行，展示草稿原因和返修上限', () => {
+    const job: ProductionJob = {
+      ...base, needsReview: true, status: 'success',
+      recipeSnapshot: { illustration: { enabled: true, count: 3 }, autoRevisionCount: 1 },
+      deliverable: { deliverableId: 'd', format: 'article', files: [], content: {
+        title: '文章', body: '内容', tags: [], files: [],
+        check: { status: 'review', issues: ['本次未配图。'], verifiedImages: 0 },
+      } },
+      steps: [{ step: 'review', attempt: 1, status: 'failed', costMs: 1, results: [], errorMsg: '自动修改第 1 次' }],
+    }
+    expect(imageSummary(job)).toBe('要求 3 张，草稿检查未通过或中断，未启动配图')
+    expect(deliveryIssues(job)).toEqual(['要求 3 张，草稿检查未通过或中断，未启动配图。'])
+    expect(deliveryIssues({ ...job, recipeSnapshot: undefined })).toEqual(['本次未配图。'])
+    expect(job.deliverable?.content.check?.issues).toEqual(['本次未配图。'])
+    expect(revisionSummary(job)).toBe('返修 1 / 1 次，已达上限')
+    expect(imageSummary(base)).toBe('没有配图设置记录')
+  })
+
+  it('配图和核对文件期间不提前报告交付零张', () => {
+    const job: ProductionJob = {
+      ...base, status: 'illustrating', recipeSnapshot: { illustration: { enabled: true, count: 1 } },
+      steps: [{ step: 'illustration', attempt: 1, status: 'running', costMs: 0, results: [] }],
+    }
+    expect(imageSummary(job)).toBe('要求 1 张，正在制作')
+    job.steps[0].status = 'succeeded'
+    expect(imageSummary(job)).toBe('要求 1 张，尚未交付')
+  })
 })
 
 describe('文案', () => {

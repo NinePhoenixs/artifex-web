@@ -1,3 +1,4 @@
+/** @author Codex 成品正文解析、计数和导出 */
 import { apiUrl } from '@/api/client'
 import type { JobFile, Layout, ProductionJob } from '@/api/types'
 import { stepResults } from '@/components/jobArtifacts'
@@ -27,7 +28,8 @@ export function previewContent(job: ProductionJob | undefined): PreviewContent |
     const c = d.content
     return { layout, title: c.title, body: c.body, tags: c.tags ?? [], files: sortFiles(d.files), delivered: true }
   }
-  const draft = stepResults(job, 'article_draft').at(-1)?.content
+  const drafts = stepResults(job, 'article_draft')
+  const draft = (drafts.find((r) => r.resultId === job.finalResultId) ?? drafts.at(-1))?.content
   if (!draft) return null
   const images = stepResults(job, 'image_set').at(-1)
   return { layout, title: draft.title, body: draft.body, tags: draft.tags ?? [], files: sortFiles(images?.files ?? []), delivered: false }
@@ -50,7 +52,7 @@ export type Block =
   | { type: 'quote'; text: string }
   | { type: 'img'; no: number; alt: string }
 
-const IMAGE = /!\[([^\]]*)\]\(image:(\d+)\)/g
+export const IMAGE = /!\[([^\]]*)\]\(image:(\d+)\)/g
 const LIST = /^\s*([-*·•]|\d+[.、)])\s+(.*)$/
 
 /** Markdown 正文 → 块。只认成稿会用到的写法：标题、段落、列表、表格、引用、放图。 */
@@ -106,21 +108,33 @@ export function referencedImages(body: string): number[] {
 }
 
 /** 文章版：头图（第 1 张）。 */
-export const headImage = (files: JobFile[]) => files.find((f) => f.no === 1)
+export const headImage = (files: JobFile[]) => files.find((f) => f.role === 'cover')
 
 /** 文章版：正文没引用到的配图（早期的成品、或 AI 没标位置），放到文末。 */
 export function trailingImages(c: PreviewContent): JobFile[] {
   const used = new Set(referencedImages(c.body))
-  return c.files.filter((f) => f.no !== 1 && !used.has(f.no))
+  return c.files.filter((f) => f.role !== 'cover' && !used.has(f.no))
 }
 
 // ---------- 拿去用 ----------
 
+export function downloadText(title: string, text: string, ext: 'txt' | 'md', suffix = '') {
+  const type = ext === 'md' ? 'text/markdown' : 'text/plain'
+  const name = Array.from(title.replace(/[\\/:*?"<>|]/g, '').trim()).slice(0, 55).join('') || '成稿'
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }))
+  a.download = `${name}${suffix}.${ext}`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
+
 export const topicsText = (tags: string[]) => tags.map((t) => `#${t.replace(/^[#＃]+/, '')}`).join(' ')
+
+export const noteBody = (body: string) => markdownToPlain(body.replace(IMAGE, '')).trim()
 
 /** 小红书：标题 + 正文 + 话题，纯文本，粘进小红书正文即可。 */
 export function noteText(c: Pick<PreviewContent, 'title' | 'body' | 'tags'>): string {
-  return [c.title, markdownToPlain(c.body.replace(IMAGE, '')), topicsText(c.tags)].filter(Boolean).join('\n\n')
+  return [c.title, noteBody(c.body), topicsText(c.tags)].filter(Boolean).join('\n\n')
 }
 
 /** 文章：Markdown 全文，图换成完整地址，头图放在标题下。 */
@@ -163,5 +177,10 @@ export function articleHtml(c: PreviewContent, url: (f: JobFile) => string): str
   return parts.join('\n')
 }
 
-/** 字数（不算空白和 Markdown 符号）。 */
-export const wordCount = (body: string) => markdownToPlain(body.replace(IMAGE, '')).replace(/\s/g, '').length
+/** 与后端 countChars 一致，按 Unicode 码点统计已去除来源编号的正文。 */
+export function wordCount(body: string) {
+  const visible = body.replace(IMAGE, '')
+    .replace(/^[ \t]*(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+[.、]\s+)|[*_`~|]|!?\[([^\]]*)\]\([^)]*\)/gm, '$1')
+    .replace(/\s/g, '')
+  return Array.from(visible).length
+}
