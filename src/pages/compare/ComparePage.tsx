@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRecipe, listCapabilities, listJobs, listRecipes, submitJob } from '@/api/endpoints'
 import { qk } from '@/api/queryKeys'
 import { JobDrawer } from '@/components/JobView'
-import { DONE } from '@/components/jobStatus'
+import { DONE, jobTag } from '@/components/jobStatus'
 import { UNTITLED, jobArticle } from '@/components/jobArtifacts'
 import MarkdownView from '@/components/MarkdownView'
 import { JOB_STEP_LABEL } from '@/constants/stage'
@@ -143,6 +143,7 @@ function Column({ appId, recipeId, jobId, onOpen }: {
   const names = [...new Set(Object.values(recipe?.aiSetting?.grants ?? {}).flat())]
     .map((id) => caps?.items.find((c) => c.capabilityId === id)?.name ?? id)
   const done = Boolean(job && DONE.includes(job.status))
+  const result = job && jobTag(job.status, job.needsReview, job.deliveryStatus)
   const article = jobArticle(job)
   const body = article.body
   const step = (JOB_STEP_LABEL as Partial<Record<string, string>>)[job?.currentStep ?? '']
@@ -153,7 +154,7 @@ function Column({ appId, recipeId, jobId, onOpen }: {
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
         <Typography.Text strong>{recipe?.name ?? '…'}</Typography.Text>
         {done && (job?.status === 'success'
-          ? <Tag color="success" style={{ marginLeft: 'auto', marginInlineEnd: 0 }}>已交付</Tag>
+          ? <Tag color={result?.color} style={{ marginLeft: 'auto', marginInlineEnd: 0 }}>{result?.label}</Tag>
           : <Tag color="error" style={{ marginLeft: 'auto', marginInlineEnd: 0 }}>未交付</Tag>)}
       </div>
       <Typography.Text type="secondary" style={{ fontSize: 12 }}>带了：{names.join('、') || '无'}</Typography.Text>

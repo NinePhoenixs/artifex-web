@@ -30,7 +30,7 @@ import InviteCodesPage from './pages/settings/InviteCodesPage'
 import RequireSession from './session/RequireSession'
 
 /**
- * 待复核、模板库、开发者，以及应用里的概览 / 什么时候产 / 交到哪 / 设置：
+ * 模板库、开发者，以及应用里的概览 / 什么时候产 / 交到哪 / 设置：
  * 还没做，菜单里灰掉标「敬请期待」，不注册路由。
  * 登录、注册、找回密码、打开邀请链接不要登录；其余都包在 RequireSession 里。
  */
@@ -63,6 +63,8 @@ export const router = createBrowserRouter([
       { path: '/', element: <WorkbenchPage /> },
       { path: '/apps', element: <AppListPage /> },
       { path: '/jobs', element: <JobListPage /> },
+      { path: '/observations', element: <JobListPage key="observations" observing /> },
+      { path: '/review', element: <JobListPage key="review" reviewOnly /> },
       { path: '/capabilities', element: <CapabilityListPage /> },
       { path: '/capabilities/agents', element: <AgentListPage /> },
       { path: '/capabilities/models', element: <ModelListPage /> },
