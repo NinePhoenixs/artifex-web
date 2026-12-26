@@ -7,7 +7,7 @@
 import { useState } from 'react'
 import { Form } from 'antd'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import { qk } from '@/api/queryKeys'
@@ -32,7 +32,12 @@ function setup(purpose: 'login' | 'reset_password' = 'login') {
   return user
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(async () => {
+  cleanup()
+  vi.unstubAllGlobals()
+  // antd Form 卸载后仍有 10ms 的校验提示防抖回调，须在 jsdom 退出前执行完。
+  await new Promise((resolve) => setTimeout(resolve, 10))
+})
 
 it('发送失败不倒计时，重试成功后清除旧错误并使用服务端的重发间隔', async () => {
   const fetch = vi.fn()
