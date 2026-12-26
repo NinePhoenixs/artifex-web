@@ -8,6 +8,7 @@ export const MAX_PER_STAGE = 8
 
 /** 提示词、Agent 角色说明 */
 export const PROMPT_MAX_LEN = 20000
+export const SOURCE_TEXT_MAX_LEN = 4000
 
 /** 应用、配方的名称 */
 export const LONG_NAME_MAX_LEN = 128
