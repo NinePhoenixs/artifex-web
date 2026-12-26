@@ -1,4 +1,4 @@
-import { api, apiUrl } from './client'
+import { api, apiUrl, request } from './client'
 import type {
   AiRun,
   TraceFilter,
@@ -107,6 +107,10 @@ export const createBlankRecipe = (appId: string) =>
 export const updateRecipe = (appId: string, recipeId: string, body: UpdateRecipeRequest) =>
   api.put<Recipe>(`/v1/apps/${appId}/recipes/${recipeId}`, body)
 
+/** 试产用编辑中的设置，不保存、不启用。 */
+export const trialRecipe = (appId: string, recipeId: string, settings: UpdateRecipeRequest, input: Pick<SubmitJobRequest, 'topic' | 'variables' | 'sourceText'>) =>
+  api.post<{ jobId: string }>(`/v1/apps/${appId}/recipes/${recipeId}/trials`, { settings, ...input })
+
 /** 草稿 → 就绪。完整性校验不过返回 422，一次给出全部缺失字段。 */
 export const markRecipeReady = (appId: string, recipeId: string) =>
   api.post<Recipe>(`/v1/apps/${appId}/recipes/${recipeId}/ready`)
@@ -173,13 +177,31 @@ export const submitJob = (body: SubmitJobRequest) => api.post<ProductionJob>('/v
 
 export const getJob = (jobId: string) => api.get<ProductionJob>(`/v1/production-jobs/${jobId}`)
 
-/** 一个任务全部画好的图打成 zip 的下载地址 */
-export const jobImagesZipUrl = (jobId: string) => apiUrl(`/v1/production-jobs/${encodeURIComponent(jobId)}/images.zip`)
+/** 下载原图包或成品包；仅本次导出时提交补图。 */
+export function jobArchive(jobId: string, kind: 'package' | 'images', images?: Record<number, File>) {
+  const path = `/v1/production-jobs/${encodeURIComponent(jobId)}/${kind}.zip`
+  if (!images) return request<Blob>('GET', path, undefined, 'zip')
+  const body = new FormData()
+  for (const [no, file] of Object.entries(images)) body.append(no, file)
+  return request<Blob>('POST', path, body, 'zip')
+}
+
+export const listVisualAssets = (query: string) => api.get<import('./types').VisualAsset[]>(`/v1/visual-assets?q=${encodeURIComponent(query)}`)
+
+export function uploadVisualAsset(file: File, kind: 'asset' | 'screenshot', authorized: boolean) {
+  const form = new FormData()
+  form.append('file', file)
+  form.append('kind', kind)
+  form.append('authorized', String(authorized))
+  return api.upload<import('./types').VisualAsset>('/v1/visual-assets', form)
+}
 
 /** 最近的任务，新的在前；appId 为空 = 全部应用 */
-export const listJobs = (q: { appId?: string; limit?: number } = {}) => {
+export const listJobs = (q: { appId?: string; recipeId?: string; subjectId?: string; limit?: number } = {}) => {
   const p = new URLSearchParams()
   if (q.appId) p.set('appId', q.appId)
+  if (q.recipeId) p.set('recipeId', q.recipeId)
+  if (q.subjectId) p.set('subjectId', q.subjectId)
   if (q.limit) p.set('limit', String(q.limit))
   const qs = p.toString()
   return api.get<{ items: JobListItem[]; total: number }>(`/v1/production-jobs${qs ? `?${qs}` : ''}`)

@@ -1,9 +1,9 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
-  ApiOutlined, AppstoreOutlined, AuditOutlined, BookOutlined, ClockCircleOutlined,
-  CreditCardOutlined, HomeOutlined, SettingOutlined, ToolOutlined,
+  ApiOutlined, AppstoreOutlined, AuditOutlined, BookOutlined, ClockCircleOutlined, MonitorOutlined,
+  CreditCardOutlined, HomeOutlined, MenuOutlined, SettingOutlined, ToolOutlined,
 } from '@ant-design/icons'
-import { Breadcrumb, Layout, Menu, Tag } from 'antd'
+import { Breadcrumb, Button, Drawer, Layout, Menu, Tag } from 'antd'
 import type { MenuProps } from 'antd'
 import { useQuery } from '@tanstack/react-query'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
@@ -13,6 +13,7 @@ import OfflineBanner from '@/components/OfflineBanner'
 import SpaceSwitcher from '@/components/space/SpaceSwitcher'
 import UserMenu from '@/components/space/UserMenu'
 import { brand } from '@/theme'
+import './console.css'
 
 const { Sider, Content } = Layout
 
@@ -30,7 +31,7 @@ const GROUPS: { title?: string; items: NavItem[] }[] = [
   {
     items: [
       { key: '/', label: '工作台', icon: <HomeOutlined /> },
-      { key: 'soon:review', label: '待复核', icon: <AuditOutlined />, soon: true },
+      { key: '/review', label: '需复核', icon: <AuditOutlined /> },
     ],
   },
   {
@@ -38,6 +39,7 @@ const GROUPS: { title?: string; items: NavItem[] }[] = [
     items: [
       { key: '/apps', label: '应用', icon: <AppstoreOutlined /> },
       { key: '/jobs', label: '生产记录', icon: <ClockCircleOutlined /> },
+      { key: '/observations', label: '空间观测', icon: <MonitorOutlined /> },
       { key: 'soon:templates', label: '模板库', icon: <BookOutlined />, soon: true },
       { key: '/capabilities', label: '能力中心', icon: <ToolOutlined /> },
     ],
@@ -90,25 +92,38 @@ export default function ConsoleLayout() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const sel = selectedKey(pathname)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const navigation = (
+    <>
+      <SpaceSwitcher />
+      <Menu
+        mode="inline"
+        selectedKeys={[sel]}
+        items={MENU}
+        style={{ border: 'none', padding: '0 8px' }}
+        onClick={({ key }) => {
+          if (key.startsWith('soon:')) return
+          setMenuOpen(false)
+          navigate(key)
+        }}
+      />
+    </>
+  )
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
       <Sider
+        className="console-sidebar"
         width={232}
         theme="light"
         style={{ borderRight: `1px solid ${brand.line}`, position: 'sticky', top: 0, height: '100vh', overflow: 'auto' }}
       >
-        <SpaceSwitcher />
-        <Menu
-          mode="inline"
-          selectedKeys={[sel]}
-          items={MENU}
-          style={{ border: 'none', padding: '0 8px' }}
-          onClick={({ key }) => {
-            if (!key.startsWith('soon:')) navigate(key)
-          }}
-        />
+        {navigation}
       </Sider>
+      <Drawer placement="left" title="导航" open={menuOpen} size={264} onClose={() => setMenuOpen(false)}
+        styles={{ body: { padding: 0 } }} destroyOnHidden>
+        {navigation}
+      </Drawer>
       <Layout>
         <div
           style={{
@@ -116,6 +131,7 @@ export default function ConsoleLayout() {
             borderBottom: `1px solid ${brand.line}`, background: '#FFFFFF', position: 'sticky', top: 0, zIndex: 10,
           }}
         >
+          <Button type="text" className="console-menu-open" icon={<MenuOutlined />} aria-label="展开导航" onClick={() => setMenuOpen(true)} />
           <Crumbs path={pathname} />
           <div style={{ marginInlineStart: 'auto' }}>
             <UserMenu />

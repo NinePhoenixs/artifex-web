@@ -1,3 +1,4 @@
+/** @author Codex 生产步骤、进度与异常说明回归测试 */
 import { describe, expect, it } from 'vitest'
 import type { AiRun, JobStepRecord, ProductionJob } from '@/api/types'
 import { clock, crewProgress, crewSlots, crewSteps, friendlyError, liveCaption, revisionCount } from './derive'
@@ -64,6 +65,34 @@ describe('进度角色的状态', () => {
   it('失败原因去掉技术前缀', () => {
     expect(friendlyError('AI 检查: 运行 run-17938761 failed: 模型的输出被截断')).toBe('模型的输出被截断')
     expect(friendlyError('没找到能用的资料')).toBe('没找到能用的资料')
+  })
+
+  it('模型没有按格式返回资料和草稿时，不把字段名当成操作提示', () => {
+    expect(friendlyError('找资料没完成: 运行 run-123-1 failed: 结果格式不符合阶段要求：缺少 materials'))
+      .toBe('AI 没有返回资料清单')
+    expect(friendlyError('AI 生成: 结果格式不符合阶段要求：缺少 title, body')).toBe('AI 没有返回标题、正文')
+    expect(friendlyError('AI 生成: 结果格式不符合阶段要求：缺少 title、body')).toBe('AI 没有返回标题、正文')
+    expect(friendlyError('结果格式不符合阶段要求：缺少 items')).toBe('AI 没有返回检查结果')
+    expect(friendlyError('结果格式不符合阶段要求：不是 JSON 对象')).toBe('AI 返回的内容格式有误，系统无法读取')
+    expect(friendlyError('没有找到 materials 相关的文章')).toBe('没有找到 materials 相关的文章')
+  })
+
+  it('用户提供的资料不能算成系统找到的资料', () => {
+    const user = { no: 1, title: '采访', origin: 'user' as const, excerpt: '示例', publishedAt: '', url: '' }
+    const search = { no: 2, title: '来源', excerpt: '示例', publishedAt: '', url: '' }
+    const caption = (items: (typeof user | typeof search)[]) => crewSlots(job({
+      steps: [step({ step: 'material', results: [{ format: 'material_list', content: { items }, resultId: 'm', files: [] }] })],
+    }), [])[0].caption
+    expect(caption([user])).toBe('使用你提供的 1 条资料 · 2:57')
+    expect(caption([user, search])).toBe('你提供 1 条，另找到 1 条 · 2:57')
+    expect(caption([])).toBe('没有可用资料 · 2:57')
+  })
+
+  it('返修中断时保留交付稿次和复核要求，隐藏运行编号和内部字段', () => {
+    expect(friendlyError('写没做完：AI 生成: 运行 run-123-22 failed: 结果格式不符合阶段要求：缺少 title、titleCandidates、body、tags、imageHints；交付第 1 稿，需人工复核'))
+      .toBe('返修未完成，已保留第 1 稿，请人工复核。')
+    expect(friendlyError('检查没做完：AI 检查: 运行 run-234 failed: 结果格式不符合阶段要求：缺少 items；交付第 2 稿，需人工复核'))
+      .toBe('草稿检查未完成，已保留第 2 稿，请人工复核。')
   })
 
   it('用时写成分:秒', () => {

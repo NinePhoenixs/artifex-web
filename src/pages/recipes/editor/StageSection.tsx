@@ -23,10 +23,10 @@ const STAGE_META: Record<StageName, { verb: string; placeholder: string }> = {
   },
   generation: {
     verb: '写',
-    placeholder: '围绕「{{主题}}」写一篇……\n\n目标与读者\n写给……，读完让人觉得……\n\n写作要求\n口吻……，标题……，正文……字\n\n输出结构\n标题（3 个备选）/ 正文 / 话题标签 / 配图建议\n\n不要做的事\n· 不用绝对化用语\n· 不编造数据',
+    placeholder: '围绕「{{主题}}」写一篇……\n\n目标与读者\n写给……，读完让人觉得……\n\n写作要求\n口吻……，标题……，正文……字\n\n输出结构\n标题（3 个备选）/ 正文 / 话题标签\n\n不要做的事\n· 不用绝对化用语\n· 不编造数据',
   },
   review: {
-    verb: '检查',
+    verb: '检查草稿',
     placeholder: '检查清单\n1. ……\n2. ……\n3. 没有绝对化用语和违规表述\n\n不写也会查：事实有来源、没有禁用词、紧扣主题',
   },
 }
@@ -85,7 +85,7 @@ export default function StageSection({
 
   return (
     <>
-      <div style={{ display: 'flex', alignItems: 'center', marginBottom: 6 }}>
+      <div className="recipe-heading">
         <Typography.Title level={5} style={{ margin: 0 }}>这一步让 AI 怎么{meta.verb}</Typography.Title>
         <Form.Item name={['aiSetting', 'agents', stage]} noStyle>
           <AgentSelect stage={stage} />
@@ -113,7 +113,7 @@ export default function StageSection({
         />
       </Form.Item>
       </PromptBoard>
-      {missing.length > 0 && (
+      {can.edit && missing.length > 0 && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '-2px 0 10px', fontSize: 12 }}>
           <Typography.Text type="warning" style={{ fontSize: 12 }}>
             提示词里点名了{missing.map((c) => `「${c.name}」`).join('')}，但这一步还没带上，AI 用不了
@@ -190,6 +190,7 @@ function GrantChips({
   stage, appType, agent, value = [], onChange,
 }: { stage: StageName; appType: AppType; agent?: Agent; value?: string[]; onChange?: (v: string[]) => void }) {
   const form = Form.useFormInstance()
+  const { can } = useSession()
   const actionsPath = ['aiSetting', 'actions', stage]
   // 动作没有单独的输入项，preserve 才能读到直接写进表单存储的值
   const picked = (Form.useWatch(actionsPath, { form, preserve: true }) ?? {}) as Record<string, string[]>
@@ -221,7 +222,7 @@ function GrantChips({
           <Tag
             key={id}
             icon={c?.kind === 'tool' ? <ToolOutlined /> : <BookOutlined />}
-            closeIcon={<CloseOutlined />}
+            closeIcon={can.edit ? <CloseOutlined /> : false}
             onClose={(e) => {
               e.preventDefault()
               onChange?.(value.filter((x) => x !== id))
@@ -238,7 +239,7 @@ function GrantChips({
           </Tag>
         )
       })}
-      <Button
+      {can.edit && <Button
         type="link"
         size="small"
         icon={<PlusOutlined />}
@@ -249,7 +250,7 @@ function GrantChips({
         }}
       >
         添加
-      </Button>
+      </Button>}
       <Modal
         open={open}
         title={`「${STAGE_LABEL[stage]}」这一步带哪些能力`}

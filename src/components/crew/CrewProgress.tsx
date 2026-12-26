@@ -142,6 +142,7 @@ export default function CrewProgress({ job, runs, size = 'md', onShowProcess }: 
   }, [slots, job.status, size])
 
   const n = slots.length
+  const result = jobTag(job.status, job.needsReview, job.deliveryStatus)
   const fill = crewProgress(slots)
   const center = (i: number) => `${((i + 0.5) / n) * 100}%`
   const rev = slots.findIndex((s) => s.step === 'review')
@@ -220,7 +221,7 @@ export default function CrewProgress({ job, runs, size = 'md', onShowProcess }: 
           {job.status === 'skipped' ? (
             <><b className="bad">已跳过</b>没有主题，这次没生产</>
           ) : (
-            <><b>已交付</b>{n} 步全部完成，{revisions ? `检查返修 ${revisions} 次` : '没有返修'} · 用时 {secondsText(total)}</>
+            <><b className={result.color === 'success' ? '' : 'bad'}>{result.label}</b>{revisions ? `草稿返修 ${revisions} 次` : '没有返修'} · 用时 {secondsText(total)}</>
           )}
         </div>
         {onShowProcess && <button type="button" onClick={onShowProcess}>看生产过程 ›</button>}
@@ -234,3 +235,4 @@ function classOf(s: CrewSlot, finished = false): string {
   if (s.state === 'done') return finished ? 'done' : 'done quiet'
   return s.state
 }
+import { jobTag } from '@/components/jobStatus'

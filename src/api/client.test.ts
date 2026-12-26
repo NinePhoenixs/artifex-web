@@ -1,9 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+/** @author Codex 请求失败与演示数据隔离 */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, api, isOffline, toNamePath } from './client'
 import { resetMockStore } from '@/mocks/server'
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
   resetMockStore()
 })
 
@@ -74,7 +76,45 @@ describe('ApiError 分类', () => {
   })
 })
 
-describe('后端没启动时回落演示数据', () => {
+describe('默认只展示真实业务数据', () => {
+  it('断网不返回示例应用或模拟试产成功', async () => {
+    vi.stubEnv('VITE_ENABLE_MOCK', undefined)
+    stubFetchThrows()
+    await expect(api.get('/v1/apps')).rejects.toMatchObject({ code: 'NETWORK_ERROR' })
+    await expect(api.post('/v1/apps/a/recipes/r/trials')).rejects.toMatchObject({ code: 'NETWORK_ERROR' })
+  })
+  it('服务不可用也不以示例替代用户的生产记录', async () => {
+    vi.stubEnv('VITE_ENABLE_MOCK', undefined)
+    stubFetch(503, { code: 'UNAVAILABLE' })
+    await expect(api.get('/v1/production-jobs')).rejects.toMatchObject({ status: 503, code: 'UNAVAILABLE' })
+  })
+})
+
+function enableDemo() {
+  vi.stubEnv('VITE_ENABLE_MOCK', '1')
+  vi.stubEnv('VITE_DISABLE_MOCK', undefined)
+}
+
+describe('验证码请求不回落演示数据', () => {
+  beforeEach(enableDemo)
+  it.each([[502, 'EMAIL_SEND_FAILED'], [503, 'EMAIL_UNAVAILABLE']] as const)('保留 %s 及服务端提示', async (status, code) => {
+    stubFetch(status, { code, message: '验证码未发送' })
+    await expect(api.post('/v1/auth/email-codes')).rejects.toMatchObject({ status, code, message: '验证码未发送' })
+  })
+
+  it('网络失败明确告知用户', async () => {
+    stubFetchThrows()
+    await expect(api.post('/v1/auth/email-codes')).rejects.toMatchObject({ code: 'NETWORK_ERROR' })
+  })
+})
+
+describe('显式开启演示模式', () => {
+  beforeEach(enableDemo)
+  it('禁用设置优先', async () => {
+    vi.stubEnv('VITE_DISABLE_MOCK', '1')
+    stubFetchThrows()
+    await expect(api.get('/v1/apps')).rejects.toMatchObject({ code: 'NETWORK_ERROR' })
+  })
   it('fetch 抛异常 → 返回 mock 数据并进入离线态', async () => {
     stubFetchThrows()
     const res = await api.get<{ items: unknown[]; total: number }>('/v1/apps')

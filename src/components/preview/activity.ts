@@ -1,5 +1,6 @@
+/** @author Codex 成品详情的生产过程与资料来源 */
 import type { AiRun, AiRunStep, PipelineStage, ProductionJob } from '@/api/types'
-import { stepResults } from '@/components/jobArtifacts'
+import { materialSummary, stepResults } from '@/components/jobArtifacts'
 import { CREW } from '@/components/crew/characters'
 
 /** 「正在做什么」里的一条：谁、做了什么、什么时候。 */
@@ -61,7 +62,7 @@ export function describeStep(stage: PipelineStage, s: AiRunStep, isLast: boolean
 
 /**
  * 「正在做什么」：把 AI 每一步做的事按时间排成一列，最新的在上面。
- * 找资料交出资料清单后补一条「找到 N 条资料」。
+ * 收到资料清单后区分用户提供和检索所得。
  */
 export function activityOf(job: ProductionJob, runs: AiRun[]): Activity[] {
   const out: Activity[] = []
@@ -73,10 +74,10 @@ export function activityOf(job: ProductionJob, runs: AiRun[]): Activity[] {
       if (t) t += s.costMs
     })
   }
-  const found = stepResults(job, 'material_list').at(-1)?.content.items.length
+  const materials = stepResults(job, 'material_list').at(-1)?.content.items
   const material = job.steps.find((s) => s.step === 'material' && s.status === 'succeeded')
-  if (found !== undefined && material) {
-    out.push({ key: 'found', who: CREW.caifeng.name, text: `找到 ${found} 条资料`, at: Date.parse(material.finishedAt ?? '') || 0 })
+  if (materials && material) {
+    out.push({ key: 'found', who: CREW.caifeng.name, text: materialSummary(materials), at: Date.parse(material.finishedAt ?? '') || 0 })
   }
   return out.sort((a, b) => b.at - a.at)
 }

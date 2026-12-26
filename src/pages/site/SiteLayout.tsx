@@ -6,7 +6,7 @@ import { Logo } from './parts'
 const LINKS: [string, string][] = [['#how', '工作原理'], ['#why', '为什么放心'], ['#api', '接入']]
 
 /** 官网外壳：吸顶导航（滚动后半透明磨砂）+ 页脚。 */
-export default function SiteLayout({ open, children }: { open: boolean; children: ReactNode }) {
+export default function SiteLayout({ open, children }: { open?: boolean; children: ReactNode }) {
   const [stuck, setStuck] = useState(false)
   const nav = useNavigate()
   useEffect(() => {
@@ -25,8 +25,8 @@ export default function SiteLayout({ open, children }: { open: boolean; children
             {LINKS.map(([to, t]) => <a key={to} href={to}>{t}</a>)}
           </nav>
           <div className="row">
-            <Button type="text" onClick={() => nav('/login')}>登录</Button>
-            <Button type="primary" onClick={() => nav('/login')}>{open ? '免费开始' : '登录 / 注册'}</Button>
+            {open && <Button type="text" onClick={() => nav('/login')}>登录</Button>}
+            <Button type="primary" onClick={() => nav('/login')}>{open ? '免费开始' : '登录'}</Button>
           </div>
         </div>
       </header>
@@ -49,7 +49,7 @@ export default function SiteLayout({ open, children }: { open: boolean; children
             <div>
               <h5>账号</h5>
               <Link to="/login">登录</Link>
-              <Link to="/register">注册</Link>
+              {open && <Link to="/register">注册</Link>}
               <Link to="/forgot-password">忘记密码</Link>
             </div>
           </div>

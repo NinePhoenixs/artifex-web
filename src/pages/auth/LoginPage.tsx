@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Alert, Button, Checkbox, Form, Input } from 'antd'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError } from '@/api/client'
-import { codeLogin, login } from '@/api/endpoints'
+import { codeLogin, getAuthOptions, login } from '@/api/endpoints'
 import { qk } from '@/api/queryKeys'
 import AuthLayout from './AuthLayout'
 import EmailWithCode from './EmailCodeField'
@@ -23,11 +23,16 @@ export default function LoginPage() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const qc = useQueryClient()
+  const { data: options } = useQuery({ queryKey: qk.authOptions(), queryFn: getAuthOptions })
   const [mode, setMode] = useState<'code' | 'password'>('code')
   const [banner, setBanner] = useState('')
   const [loading, setLoading] = useState(false)
   const next = safeNext(params.get('next'))
   const inviteToken = next.startsWith('/join/') ? next.slice('/join/'.length) : ''
+  const canRegister = Boolean(inviteToken) || options?.registration === 'open'
+  const codeHint = inviteToken ? '邮箱验证通过后，将加入邀请你的团队。'
+    : options?.registration === 'invite_only' ? '已有账号可直接登录。新用户请从团队邀请链接进入。'
+      : canRegister ? '没注册过的邮箱，验证后自动注册。' : '用邮箱验证码登录。'
 
   const onError = (e: unknown) => {
     if (e instanceof ApiError && e.code === 'LOGIN_FAILED') {
@@ -63,12 +68,12 @@ export default function LoginPage() {
   return (
     <AuthLayout
       title="登录稿谱"
-      subtitle={mode === 'code' ? '没注册过的邮箱，验证后自动注册。' : '用设置过的密码登录。'}
+      subtitle={mode === 'code' ? codeHint : '用设置过的密码登录。'}
     >
-      {banner && <Alert type="error" message={banner} style={{ marginBottom: 20 }} />}
+      {banner && <Alert type="error" title={banner} style={{ marginBottom: 20 }} />}
       <Form form={form} layout="vertical" requiredMark={false} onFinish={submit} initialValues={{ remember: true }}>
         {mode === 'code' ? (
-          <EmailWithCode form={form} purpose="login" onError={onError} />
+          <EmailWithCode form={form} purpose="login" onFeedback={setBanner} />
         ) : (
           <>
             <Form.Item label="邮箱" name="email" rules={emailRules}>
@@ -86,7 +91,7 @@ export default function LoginPage() {
           {mode === 'password' && <Link to="/forgot-password">忘记密码？</Link>}
         </div>
         <Button type="primary" htmlType="submit" size="large" block loading={loading}>
-          {mode === 'code' ? '登录 / 注册' : '登录'}
+          {mode === 'code' && canRegister ? '登录 / 注册' : '登录'}
         </Button>
       </Form>
       <div style={{ textAlign: 'center', marginTop: 20 }}>

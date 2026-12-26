@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { CheckCircleFilled, CloseCircleFilled, PlusOutlined } from '@ant-design/icons'
 import {
-  Alert, App, AutoComplete, Button, Card, Collapse, Form, Input, InputNumber, Modal, Popconfirm, Segmented, Skeleton, Space, Switch, Table, Tag,
+  Alert, App, AutoComplete, Button, Card, Collapse, Form, Grid, Input, InputNumber, Modal, Popconfirm, Segmented, Skeleton, Space, Switch, Table, Tag,
   Typography,
 } from 'antd'
 import type { TableColumnsType } from 'antd'
@@ -21,12 +21,13 @@ import { useSession } from '@/session/SessionContext'
  */
 export default function ModelListPage() {
   const { can } = useSession()
+  const compact = !Grid.useBreakpoint().xl
   const { data, isLoading, isError, error, refetch } = useQuery({ queryKey: qk.providers(), queryFn: listProviders })
   const [editingProvider, setEditingProvider] = useState<AiProvider | 'new' | null>(null)
   const [editingModel, setEditingModel] = useState<{ provider: AiProvider; model?: AiModel } | null>(null)
 
   return (
-    <div style={{ padding: 24, maxWidth: 1280, margin: '0 auto', width: '100%' }}>
+    <div style={{ padding: compact ? 12 : 24, maxWidth: 1280, margin: '0 auto', width: '100%' }}>
       <CenterTabs />
       <div style={{ display: 'flex', alignItems: 'flex-start', marginBottom: 20 }}>
         <div>
@@ -50,7 +51,7 @@ export default function ModelListPage() {
       ) : (
         <Space direction="vertical" size={16} style={{ width: '100%' }}>
           {(data?.items ?? []).map((p) => (
-            <ProviderCard key={p.providerId} provider={p} onEdit={() => setEditingProvider(p)}
+            <ProviderCard key={p.providerId} compact={compact} provider={p} onEdit={() => setEditingProvider(p)}
               onAddModel={() => setEditingModel({ provider: p })} onEditModel={(m) => setEditingModel({ provider: p, model: m })} />
           ))}
         </Space>
@@ -61,8 +62,16 @@ export default function ModelListPage() {
   )
 }
 
-function ProviderCard({ provider: p, onEdit, onAddModel, onEditModel }: {
+function billingText(m: AiModel) {
+  if (m.billing !== 'metered') return BILLING_LABEL[m.billing]
+  return m.modality === 'image'
+    ? `按量 · ${m.pricePerImage} 元每张`
+    : `按量 · 输入 ${m.inputPricePer1k} / 输出 ${m.outputPricePer1k} 元每千 token`
+}
+
+function ProviderCard({ provider: p, compact, onEdit, onAddModel, onEditModel }: {
   provider: AiProvider
+  compact: boolean
   onEdit: () => void
   onAddModel: () => void
   onEditModel: (m: AiModel) => void
@@ -92,91 +101,89 @@ function ProviderCard({ provider: p, onEdit, onAddModel, onEditModel }: {
     onError: (e) => onError(e),
   })
 
+  const actions = (m: AiModel) => {
+    const r = tests[m.modelId]
+    return (
+      <Space size={4} wrap>
+        {r && r !== 'running' && (
+          r.ok ? (
+            <Typography.Text type="success" style={{ fontSize: 12 }}><CheckCircleFilled /> 通了 · {(r.costMs / 1000).toFixed(1)} 秒</Typography.Text>
+          ) : (
+            <Typography.Text type="danger" style={{ fontSize: 12 }} title={r.error} ellipsis={{ tooltip: r.error }}>
+              <CloseCircleFilled /> {r.error.slice(0, 24)}
+            </Typography.Text>
+          )
+        )}
+        <Button size="small" type="link" loading={r === 'running'} onClick={() => test(m)}>测试连接</Button>
+        <Button size="small" type="link" onClick={() => onEditModel(m)}>编辑</Button>
+        {m.status === 'active' ? (
+          <Popconfirm title={`停用「${m.label}」？`} description="有 Agent 在用时不能停用。" okText="停用" cancelText="取消"
+            onConfirm={() => toggle.mutate(m)}>
+            <Button size="small" type="link">停用</Button>
+          </Popconfirm>
+        ) : (
+          <Button size="small" type="link" onClick={() => toggle.mutate(m)}>启用</Button>
+        )}
+      </Space>
+    )
+  }
   const columns: TableColumnsType<AiModel> = [
     {
       title: '模型',
       key: 'name',
       render: (_, m) => (
-        <div>
+        <div style={{ overflowWrap: 'anywhere' }}>
           <Typography.Text strong>{m.label}</Typography.Text>
           {m.modality === 'image' && <Tag style={{ marginLeft: 8 }}>图片</Tag>}
-          <Typography.Text type="secondary" code style={{ marginLeft: 8, fontSize: 12 }}>{m.name}</Typography.Text>
+          <Typography.Text type="secondary" code style={{ display: compact ? 'block' : 'inline', marginLeft: compact ? 0 : 8, fontSize: 12 }}>{m.name}</Typography.Text>
+          {compact && <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12, marginTop: 4 }}>
+            {billingText(m)}{m.modality !== 'image' && ` · 思考模式${m.disableThinking ? '关' : '开'}`} · {m.usedByAgents} 个 Agent 在用
+          </Typography.Text>}
+          {compact && editable && actions(m)}
         </div>
       ),
     },
     {
       title: '计费',
       key: 'billing',
+      responsive: ['xl'],
       width: 200,
-      render: (_, m) => (m.billing !== 'metered' ? BILLING_LABEL[m.billing] : (
-        <span style={{ fontVariantNumeric: 'tabular-nums' }}>
-          {m.modality === 'image'
-            ? `按量 · ${m.pricePerImage} 元每张`
-            : `按量 · 输入 ${m.inputPricePer1k} / 输出 ${m.outputPricePer1k} 元每千 token`}
-        </span>
-      )),
+      render: (_, m) => <span style={{ fontVariantNumeric: 'tabular-nums' }}>{billingText(m)}</span>,
     },
-    { title: '思考模式', dataIndex: 'disableThinking', width: 90, render: (off: boolean, m: AiModel) => (m.modality === 'image' ? '—' : off ? '关' : '开') },
-    { title: 'Agent 在用', dataIndex: 'usedByAgents', width: 110, align: 'right' },
+    { title: '思考模式', dataIndex: 'disableThinking', responsive: ['xl'], width: 96, render: (off: boolean, m: AiModel) => (m.modality === 'image' ? '—' : off ? '关' : '开') },
+    { title: 'Agent 在用', dataIndex: 'usedByAgents', responsive: ['xl'], width: 110, align: 'right' },
     {
       title: '状态',
       dataIndex: 'status',
       width: 80,
       render: (s: AiModel['status']) => (s === 'active' ? <Tag color="success">可用</Tag> : <Tag>已停用</Tag>),
     },
-    {
-      title: '',
-      key: 'actions',
-      width: 300,
-      align: 'right',
-      render: (_, m) => {
-        const r = tests[m.modelId]
-        return (
-          <Space size={4}>
-            {r && r !== 'running' && (
-              r.ok ? (
-                <Typography.Text type="success" style={{ fontSize: 12 }}><CheckCircleFilled /> 通了 · {(r.costMs / 1000).toFixed(1)} 秒</Typography.Text>
-              ) : (
-                <Typography.Text type="danger" style={{ fontSize: 12 }} title={r.error} ellipsis={{ tooltip: r.error }}>
-                  <CloseCircleFilled /> {r.error.slice(0, 24)}
-                </Typography.Text>
-              )
-            )}
-            {editable && <Button size="small" type="link" loading={r === 'running'} onClick={() => test(m)}>测试连接</Button>}
-            {editable && <Button size="small" type="link" onClick={() => onEditModel(m)}>编辑</Button>}
-            {!editable ? null : m.status === 'active' ? (
-              <Popconfirm title={`停用「${m.label}」？`} description="有 Agent 在用时不能停用。" okText="停用" cancelText="取消"
-                onConfirm={() => toggle.mutate(m)}>
-                <Button size="small" type="link">停用</Button>
-              </Popconfirm>
-            ) : (
-              <Button size="small" type="link" onClick={() => toggle.mutate(m)}>启用</Button>
-            )}
-          </Space>
-        )
-      },
-    },
   ]
+  if (editable && !compact) {
+    columns.push({ title: '', key: 'actions', width: 300, align: 'right', render: (_, m) => actions(m) })
+  }
+  const providerActions = editable && (
+    <Space>
+      <Button size="small" onClick={onEdit}>厂商设置</Button>
+      <Button size="small" icon={<PlusOutlined />} onClick={onAddModel}>加模型</Button>
+    </Space>
+  )
 
   return (
     <Card
       title={
-        <Space>
+        <Space wrap style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
           {p.name}
           {p.scope === 'platform' && <Tag color="blue" variant="filled">平台提供</Tag>}
           {p.status === 'disabled' && <Tag>已停用</Tag>}
-          <Typography.Text type="secondary" style={{ fontWeight: 400, fontSize: 12 }}>{p.baseUrl}</Typography.Text>
+          {!compact && <Typography.Text type="secondary" style={{ fontWeight: 400, fontSize: 12 }}>{p.baseUrl}</Typography.Text>}
         </Space>
       }
-      extra={editable && (
-        <Space>
-          <Button size="small" onClick={onEdit}>厂商设置</Button>
-          <Button size="small" icon={<PlusOutlined />} onClick={onAddModel}>加模型</Button>
-        </Space>
-      )}
+      extra={!compact && providerActions}
       styles={{ body: { padding: 0 } }}
     >
       <div style={{ padding: '10px 16px', fontSize: 12.5, color: 'rgba(0,0,0,.65)', borderBottom: '1px solid #F0F0F0' }}>
+        {compact && <div style={{ overflowWrap: 'anywhere' }}>{p.baseUrl}</div>}
         API Key{' '}
         {p.scope === 'platform' && !isPlatformAdmin ? (
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>平台提供，可以直接用</Typography.Text>
@@ -190,9 +197,11 @@ function ProviderCard({ provider: p, onEdit, onAddModel, onEditModel }: {
             {editable && <Button size="small" type="link" style={{ fontSize: 12, height: 'auto', padding: '0 4px' }} onClick={onEdit}>去填写</Button>}
           </>
         )}
-        <span style={{ marginLeft: 16 }}>同时调用上限 {p.maxConcurrency || '不限'}</span>
+        <span style={{ marginLeft: 16, whiteSpace: 'nowrap' }}>同时调用上限 {p.maxConcurrency || '不限'}</span>
+        {compact && editable && <div style={{ marginTop: 8 }}>{providerActions}</div>}
       </div>
       <Table rowKey="modelId" columns={columns} dataSource={p.models} pagination={false}
+        size={compact ? 'small' : undefined} tableLayout={compact ? 'fixed' : undefined}
         locale={{ emptyText: editable ? '还没有模型，点右上角「加模型」' : '还没有模型' }} />
     </Card>
   )

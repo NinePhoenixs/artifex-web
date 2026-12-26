@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { PlusOutlined } from '@ant-design/icons'
-import { Alert, App, Button, Space, Table, Tag, Typography } from 'antd'
+import { Alert, App, Button, Grid, Space, Table, Tag, Typography } from 'antd'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
 import { getApp, listRecipes, selectRecipe } from '@/api/endpoints'
@@ -25,7 +25,8 @@ export default function RecipeListPage() {
   const { appId = '' } = useParams<{ appId: string }>()
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const { message } = App.useApp()
+  const { message, modal } = App.useApp()
+  const compact = !Grid.useBreakpoint().lg
   const handleError = useApiError()
   const [pickOpen, setPickOpen] = useState(false)
 
@@ -55,13 +56,13 @@ export default function RecipeListPage() {
 
   return (
     <div style={{ maxWidth: 1180 }}>
-      <div style={{ display: 'flex', alignItems: 'flex-start', marginBottom: 18 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', rowGap: 12, alignItems: 'flex-start', marginBottom: 18 }}>
         <div>
           <Typography.Title level={3} style={{ margin: 0 }}>
             应用配方
           </Typography.Title>
           <Typography.Text type="secondary">
-            配方规定 AI 怎么找资料、怎么写、怎么检查。应用按「使用中」的那份生产。
+            应用按「使用中」的配方搜集资料、创作、检查和交付。
           </Typography.Text>
         </div>
         {/* 对比试产是内部验证工具，只放一个不抢眼的文字入口 */}
@@ -99,6 +100,7 @@ export default function RecipeListPage() {
             dataIndex: 'name',
             render: (name: string, row) => (
               <div>
+                {compact && <StatusTag row={row} selectedId={selectedId} />}
                 <Typography.Text strong>{name}</Typography.Text>
                 <div style={{ fontSize: 12.5, color: brand.textMuted, marginTop: 2 }}>
                   {row.description || '暂无说明'}
@@ -108,12 +110,14 @@ export default function RecipeListPage() {
           },
           {
             title: '状态',
+            responsive: ['lg'],
             dataIndex: 'status',
             width: 140,
             render: (_: unknown, row) => <StatusTag row={row} selectedId={selectedId} />,
           },
           {
             title: '最近更新',
+            responsive: ['lg'],
             dataIndex: 'updatedAt',
             width: 170,
             render: (t: string) => (
@@ -122,16 +126,22 @@ export default function RecipeListPage() {
           },
           {
             title: '操作',
-            width: 170,
+            width: compact ? 96 : 170,
             align: 'right',
             render: (_: unknown, row) => (
-              <Space size={4}>
+              <Space size={4} orientation={compact ? 'vertical' : 'horizontal'}>
                 {can.edit && row.status === 'ready' && row.recipeId !== selectedId && (
                   <Button
                     type="link"
                     size="small"
                     loading={select.isPending && select.variables === row.recipeId}
-                    onClick={() => select.mutate(row.recipeId)}
+                    onClick={() => modal.confirm({
+                      title: `启用「${row.name}」？`,
+                      content: '之后的生产会改用这份配方，已经在跑的任务不受影响。',
+                      okText: '启用',
+                      cancelText: '取消',
+                      onOk: () => select.mutate(row.recipeId),
+                    })}
                   >
                     使用它
                   </Button>
@@ -150,7 +160,7 @@ export default function RecipeListPage() {
       />
 
       <Typography.Paragraph type="secondary" style={{ fontSize: 12.5, marginTop: 14 }}>
-        同一时间只有一份配方在用，点「使用它」切换。删除功能敬请期待。
+        同一时间只有一份配方在用。试产不会切换配方。
       </Typography.Paragraph>
 
       <PickSystemRecipeModal

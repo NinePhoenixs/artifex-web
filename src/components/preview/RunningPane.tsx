@@ -1,4 +1,8 @@
+/** @author Codex 生产动态和未出稿任务的处理入口 */
+import { Link, useParams } from 'react-router-dom'
 import type { AiRun, Layout, ProductionJob } from '@/api/types'
+import { lastFailedStep } from '@/components/jobArtifacts'
+import { JOB_STEP_LABEL } from '@/constants/stage'
 import { activityOf, hms } from './activity'
 
 /**
@@ -7,13 +11,26 @@ import { activityOf, hms } from './activity'
  */
 export default function RunningPane({ job, runs, layout, ended }: { job: ProductionJob; runs: AiRun[]; layout: Layout; ended: boolean }) {
   const items = activityOf(job, runs)
+  const { recipeId } = useParams()
+  const failedStep = job.status === 'failed' && lastFailedStep(job)?.step
+  const stage = failedStep && failedStep !== 'none' && failedStep !== 'planning' ? JOB_STEP_LABEL[failedStep] : ''
   return (
     <div className="pv-running">
       <section className="pv-activity">
         <div className="head">
-          {ended ? '这次没有成稿，下面是 AI 做过的事' : '正在做什么'}
+          {stage ? `${stage}未完成，这次没有成稿` : ended ? '这次没有成稿' : '正在做什么'}
           {!ended && <span className="live" aria-hidden />}
         </div>
+        {job.status === 'failed' && job.recipeId && job.appId && (
+          <div style={{ marginBottom: 12, color: 'var(--text-2)', fontSize: 13, lineHeight: 1.7 }}>
+            {job.subjectId === 'trial' && recipeId === job.recipeId && '可以在配方的「试产历史」中复用输入，确认后再试。'}
+            {recipeId !== job.recipeId && (
+              <Link className="pv-more" to={`/apps/${encodeURIComponent(job.appId)}/recipes/${encodeURIComponent(job.recipeId)}`}>
+                打开配方
+              </Link>
+            )}
+          </div>
+        )}
         {items.length === 0 ? (
           <p className="none">{ended ? 'AI 还没来得及做事' : '刚开始，AI 马上动手'}</p>
         ) : (

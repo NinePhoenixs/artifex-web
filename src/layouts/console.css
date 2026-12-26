@@ -1,0 +1,10 @@
+.ant-btn.console-menu-open { display: none; }
+@media (max-width: 720px) {
+  .ant-layout-sider.console-sidebar { display: none; }
+  .ant-btn.console-menu-open { display: inline-flex; margin: 0 12px 0 -12px; }
+  .console-menu-open + .ant-breadcrumb { min-width: 0; }
+  .console-menu-open + .ant-breadcrumb li:not(:last-child) { display: none; }
+  .console-menu-open + .ant-breadcrumb li:last-child {
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  }
+}

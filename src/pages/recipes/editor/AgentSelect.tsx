@@ -19,7 +19,7 @@ export default function AgentSelect({ stage, value = '', onChange }: {
   const fallback = DEFAULT_AGENT[stage]
   return (
     <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4 }}>
-      <Typography.Text type="secondary" style={{ fontSize: 13 }}>由</Typography.Text>
+      <Typography.Text type="secondary" style={{ fontSize: 13 }}>{stage === 'illustration' ? 'AI 绘图' : '由'}</Typography.Text>
       <Select
         size="small"
         variant="borderless"
@@ -42,7 +42,7 @@ export default function AgentSelect({ stage, value = '', onChange }: {
           )
         }}
       />
-      <Typography.Text type="secondary" style={{ fontSize: 13 }}>完成</Typography.Text>
+      {stage !== 'illustration' && <Typography.Text type="secondary" style={{ fontSize: 13 }}>完成</Typography.Text>}
     </span>
   )
 }

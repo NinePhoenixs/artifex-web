@@ -1,17 +1,17 @@
+/** @author Codex 业务请求、会话及显式开发演示模式 */
 import type { ErrorBody, FieldError } from './types'
 
 /** 网络层失败（请求根本没发出去 / 断网）用这个状态码占位。 */
 export const NETWORK_ERROR_STATUS = 0
 
-/** Vite 代理在后端没起来时回这些，不是后端的业务响应。 */
+/** 代理不可用或后端依赖服务异常时可能返回这些状态码。 */
 const BACKEND_DOWN_STATUSES = new Set([502, 503, 504])
 
 /**
- * 演示数据兜底只在开发环境启用，且可用 VITE_DISABLE_MOCK=1 关掉。
+ * 演示数据必须在开发环境主动开启，默认断网也不能将真实任务换成示例。
  * **生产构建里这段是死代码，会被摇掉**——线上绝不能出现假数据。
  */
-const MOCK_ENABLED =
-  import.meta.env.DEV && import.meta.env.VITE_DISABLE_MOCK !== '1'
+const DEVELOPMENT = import.meta.env.DEV
 
 /**
  * 后端地址。默认直连 `http://localhost:18080`（后端已开 CORS 白名单）。
@@ -125,7 +125,7 @@ async function fromMock<T>(method: HttpMethod, path: string, body?: unknown): Pr
 }
 
 /**
- * **每次都先真调，失败才回落 mock。**
+ * 业务页面先请求后端，开发时才允许使用演示数据。账号验证必须展示真实结果。
  * 不做"一旦离线就永久走 mock"，是为了后端启动后能自动切回真数据，
  * 用户不用刷新页面。代价是后端没起时每个请求多一次本地往返（约 1ms）。
  */
@@ -133,7 +133,10 @@ export async function request<T>(
   method: HttpMethod,
   path: string,
   body?: unknown,
+  responseType: 'json' | 'zip' = 'json',
 ): Promise<T> {
+  const allowMock = DEVELOPMENT && import.meta.env.VITE_ENABLE_MOCK === '1' &&
+    import.meta.env.VITE_DISABLE_MOCK !== '1' && responseType === 'json' && !path.startsWith('/v1/auth/')
   let res: Response
   try {
     const isForm = body instanceof FormData
@@ -145,7 +148,7 @@ export async function request<T>(
       body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     })
   } catch {
-    if (MOCK_ENABLED) {
+    if (allowMock) {
       setOffline(true)
       return fromMock<T>(method, path, body)
     }
@@ -155,11 +158,18 @@ export async function request<T>(
     })
   }
 
-  if (MOCK_ENABLED && BACKEND_DOWN_STATUSES.has(res.status)) {
+  if (allowMock && BACKEND_DOWN_STATUSES.has(res.status)) {
     setOffline(true)
     return fromMock<T>(method, path, body)
   }
 
+  if (responseType === 'zip' && res.ok) {
+    if (res.headers.get('Content-Type')?.split(';')[0] !== 'application/zip') {
+      throw new ApiError(res.status, { code: 'BAD_RESPONSE', message: '未收到压缩包，请重新登录后再试' })
+    }
+    setOffline(false)
+    return await res.blob() as T
+  }
   const text = await res.text()
   let data: unknown = {}
   if (text) {

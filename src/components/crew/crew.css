@@ -253,7 +253,11 @@
 .crew-strip .txt { font-size: 13px; color: rgba(0,0,0,.6); }
 .crew-strip .txt b { color: var(--ok); font-weight: 600; margin-right: 8px; }
 .crew-strip .txt b.bad { color: var(--danger); }
-.crew-strip button { margin-left: auto; border: 0; background: none; color: var(--ink); font-size: 13px; cursor: pointer; padding: 0; }
+.crew-strip button { margin-left: auto; border: 0; background: none; color: var(--ink); font-size: 13px; cursor: pointer; padding: 0; white-space: nowrap; }
+@media (max-width: 540px) {
+  .crew-strip .mini { display: none; }
+  .crew-strip .txt b { display: block; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .crew-ch *, .crew-track .fill, .crew-token, .crew-lane, .crew-strip { animation: none !important; transition: none !important; }

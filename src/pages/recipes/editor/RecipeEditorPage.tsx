@@ -1,47 +1,47 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeftOutlined, CheckCircleFilled, ExclamationCircleFilled } from '@ant-design/icons'
-import { Alert, App, Badge, Button, Card, Form, Skeleton, Space, Tag, Typography } from 'antd'
+/**
+ * @name RecipeEditorPage
+ * @description 配方编辑、独立试产与启用
+ * @author Codex
+ * @date 2026/12/19 23:55
+ */
+import { useEffect, useRef, useState } from 'react'
+import { ArrowLeftOutlined, ExclamationCircleFilled } from '@ant-design/icons'
+import { Alert, App, Button, Card, Form, Modal, Skeleton, Space, Tabs, Tag, Typography } from 'antd'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError, toNamePath } from '@/api/client'
 import {
-  getApp, getRecipe, markRecipeReady, selectRecipe, updateRecipe,
+  getApp, getRecipe, markRecipeReady, selectRecipe, trialRecipe, updateRecipe,
 } from '@/api/endpoints'
 import { qk } from '@/api/queryKeys'
-import type { ImageRatio, Layout, Recipe, UpdateRecipeRequest } from '@/api/types'
-import { STAGE_LABEL } from '@/constants/stage'
+import type { ImageRatio, Layout, SubmitJobRequest, UpdateRecipeRequest } from '@/api/types'
 import { useApiError } from '@/hooks/useApiError'
-import { BasicSection, MaterialSection, ReviewSection } from './sections'
+import { CopyGuardContext } from '@/components/preview/CopyGuardContext'
+import { BasicSection, MaterialSection, MaterialSource, ReviewSection } from './sections'
 import StageSection from './StageSection'
 import IllustrationSection from './IllustrationSection'
+import DeliverySection, { CheckSection } from './DeliverySection'
+import './editor.css'
 import TrialCard from './TrialCard'
-import { findVariables } from './variables'
-import { type SectionKey, formFieldOf, sectionOfField } from './fieldVisibility'
-import { ratioAfterLayoutChange, toFormValues, toPayload } from './formMapping'
+import { RECIPE_STEPS, type SectionKey, formFieldOf, sectionOfField } from './fieldVisibility'
+import { imageForm, imageSetting, ratioAfterLayoutChange, toFormValues, toPayload, trialVariables, usesPainter } from './formMapping'
 import { useEnums } from '@/hooks/useEnums'
 import { brand } from '@/theme'
 import { useSession } from '@/session/SessionContext'
 import { ROLE_LABEL } from '@/session/permissions'
 
-/** 左侧分类：各步是主角，每步 = 提示词 + 带哪些能力 + 这一步自己的设置；配图可关。 */
-const SECTIONS: { key: SectionKey; label: string; group?: string }[] = [
-  { key: 'basic', label: '基本信息' },
-  { key: 'retrieval', label: STAGE_LABEL.retrieval, group: '步骤' },
-  { key: 'generation', label: STAGE_LABEL.generation, group: '步骤' },
-  { key: 'review', label: STAGE_LABEL.review, group: '步骤' },
-  { key: 'illustration', label: STAGE_LABEL.illustration, group: '步骤' },
-]
-
 /**
- * 编辑配方：左侧分类，中间是当前这一块，右侧常驻「最近一次试产」。
- * 「找资料 / 写 / 检查」每一步一整块提示词 + 这一步带的能力 + 这一步自己的设置——
- * 设置跟着它影响的那一步走，不另开一个「配方设置」，免得来回跳。
+ * 左侧是固定的生产步骤，中间按当前配方显示设置，右侧保留上次试产的实际结果。
  *
  * 关键点：**所有块共用一个 Form**，切换分类只切换显示（display:none 而不是卸载）。
  * 这样 422 返回跨块的一批字段错误时，一次 setFields 就能全部标红——包括当前没显示的块。
  */
 export default function RecipeEditorPage() {
   const { appId = '', recipeId = '' } = useParams()
+  return <RecipeEditor key={`${appId}/${recipeId}`} appId={appId} recipeId={recipeId} />
+}
+
+function RecipeEditor({ appId, recipeId }: { appId: string; recipeId: string }) {
   const navigate = useNavigate()
   const { can, space } = useSession()
   const qc = useQueryClient()
@@ -50,10 +50,12 @@ export default function RecipeEditorPage() {
 
   const [form] = Form.useForm()
   const { label } = useEnums()
-  const layout = (Form.useWatch('layout', form) as Layout | undefined) ?? 'note'
-  const [section, setSection] = useState<SectionKey>('generation')
+  const [params] = useSearchParams()
+  const [section, setSection] = useState<SectionKey>(() => params.get('open') === 'illustration' ? 'illustration' : 'generation')
   const [errorSections, setErrorSections] = useState<Set<SectionKey>>(new Set())
   const [readyHint, setReadyHint] = useState<string | null>(null)
+  const [copyDirty, setCopyDirty] = useState(false)
+  const [imageOptions, setImageOptions] = useState(false)
 
   const { data: app } = useQuery({
     queryKey: qk.app(appId),
@@ -61,20 +63,39 @@ export default function RecipeEditorPage() {
     enabled: Boolean(appId),
   })
 
-  const { data: recipe, isLoading } = useQuery({
+  const { data: recipe, isLoading, isError, refetch } = useQuery({
     queryKey: qk.recipe(appId, recipeId),
     queryFn: () => getRecipe(appId, recipeId),
     enabled: Boolean(appId && recipeId),
   })
 
-  const prevLayout = useRef<Layout>('note')
+  // Watch 也覆盖「用这一版」、@ 能力、MCP 动作等程序写入的改动。
+  const values = Form.useWatch([], { form, preserve: true }) as ReturnType<typeof toFormValues> | undefined
+  const layout = values?.layout ?? recipe?.layout ?? 'note'
+  const images = values?.illustration ?? imageForm(recipe?.illustration)
+  const drawing = imageSetting(images)
+  const dirty = Boolean(can.edit && recipe && values?.illustration &&
+    JSON.stringify(toPayload(values, recipe)) !== JSON.stringify(toPayload(toFormValues(recipe), recipe)))
+  const leavingAfterSave = useRef(false)
+  const blocker = useBlocker(({ nextLocation }) =>
+    (copyDirty || (dirty && !leavingAfterSave.current)) && nextLocation.pathname !== '/login')
   useEffect(() => {
-    if (!recipe) return
-    form.setFieldsValue(toFormValues(recipe))
-    prevLayout.current = recipe.layout ?? 'note'
-  }, [recipe, form])
+    if (!dirty) return
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
 
   const isSelected = Boolean(recipe && app?.selectedRecipeId === recipe.recipeId)
+
+  const revealImageOptions = (field: string) => {
+    if (sectionOfField(field) !== 'illustration') return false
+    if (field === 'illustration.assetIds') return !drawing.methods?.length
+    return !['illustration.enabled', 'illustration.methods', 'illustration.imageCount', 'illustration.inlineCount'].includes(field)
+  }
 
   /** 把 422 的 errors[] 一次全部标红，并跳到第一个出错的段。 */
   const applyFieldErrors = (err: ApiError) => {
@@ -89,121 +110,134 @@ export default function RecipeEditorPage() {
       list.map((e) => ({ name: toNamePath(formFieldOf(e.field)), errors: [e.message] })),
     )
     const secs = new Set(list.map((e) => sectionOfField(e.field)))
+    if (list.some((e) => revealImageOptions(e.field))) setImageOptions(true)
     setErrorSections(secs)
-    const first = SECTIONS.find((s) => secs.has(s.key))
-    if (first) setSection(first.key)
+    setSection(sectionOfField(list[0].field))
+    // Agent 和能力控件没有独立的表单错误区。
+    if (/^aiSetting\.(agents|grants|actions)\./.test(list[0].field)) message.warning(list[0].message)
     return true
   }
 
   const save = useMutation({
-    mutationFn: (values: UpdateRecipeRequest) => updateRecipe(appId, recipeId, values),
-    onSuccess: () => {
-      setErrorSections(new Set())
+    mutationFn: async ({ payload, enable }: { payload: UpdateRecipeRequest; enable: boolean }) => {
       setReadyHint(null)
-      message.success('已保存')
-      qc.invalidateQueries({ queryKey: qk.recipe(appId, recipeId) })
-      qc.invalidateQueries({ queryKey: qk.recipes(appId) })
-    },
-    onError: (err) => {
-      if (err instanceof ApiError) applyFieldErrors(err)
-      handleError(err)
-    },
-  })
-
-  /**
-   * 保存并启用 = PUT → ready → select，三步。
-   *
-   * **第三步 select 不能省**：只做到 ready 的话，配方仅仅是"配置完整"，
-   * 应用当前用的还是原来那份——按钮叫「启用」却没启用，用户会以为生效了。
-   *
-   * 另一个最容易做错的地方：PUT 成功、ready 失败时，**配置已经存进数据库了**，
-   * 只是没达到就绪标准。不能说成"整体失败"，否则用户以为白填了。
-   */
-  const saveAndEnable = useMutation({
-    mutationFn: async (values: UpdateRecipeRequest) => {
-      await updateRecipe(appId, recipeId, values)
-      await markRecipeReady(appId, recipeId)
-      return selectRecipe(appId, recipeId)
-    },
-    onSuccess: (r) => {
+      const saved = await updateRecipe(appId, recipeId, payload)
+      qc.setQueryData(qk.recipe(appId, recipeId), saved)
+      const { illustration, ...updated } = toFormValues(saved)
+      form.setFieldsValue(updated)
+      // setFieldsValue 会合并对象，保存后已移除的素材和图型不能残留在表单内。
+      form.setFieldValue('illustration', illustration)
       setErrorSections(new Set())
-      setReadyHint(null)
+      if (!enable) return saved
+      try {
+        if (saved.status !== 'ready') {
+          qc.setQueryData(qk.recipe(appId, recipeId), await markRecipeReady(appId, recipeId))
+        }
+        return await selectRecipe(appId, recipeId)
+      } catch (err) {
+        setReadyHint('改动已保存，但未能启用。请检查配方后再试。')
+        throw err
+      }
+    },
+    onSuccess: (r, { enable }) => {
+      if (!enable) {
+        message.success(isSelected ? '已保存，之后的生产将使用新设置' : '已保存')
+        return
+      }
       message.success(`「${r.name}」已启用，之后的生产都会用它`)
-      qc.invalidateQueries({ queryKey: qk.recipe(appId, recipeId) })
-      qc.invalidateQueries({ queryKey: qk.recipes(appId) })
-      qc.invalidateQueries({ queryKey: qk.app(appId) })
-      // 配好了就该回列表看到它标着「使用中」，而不是干留在编辑页
+      leavingAfterSave.current = true
       navigate(`/apps/${appId}/recipes`)
     },
     onError: (err) => {
-      if (err instanceof ApiError && applyFieldErrors(err)) {
-        setReadyHint(
-          '已保存。还差标红的几项才能启用，补齐后再点「保存并启用」。',
-        )
-        return
-      }
+      if (err instanceof ApiError && applyFieldErrors(err)) return
       handleError(err)
+    },
+    onSettled: (_, __, { enable }) => {
+      qc.invalidateQueries({ queryKey: qk.recipes(appId) })
+      if (enable) qc.invalidateQueries({ queryKey: qk.app(appId) })
     },
   })
 
-  const pending = save.isPending || saveAndEnable.isPending
-
-  const submit = (mode: 'save' | 'enable') => {
-    form
-      .validateFields()
-      .then(() => {
-        // 取整个表单存储，而不只是已注册的输入项：各步挑的 MCP 动作没有单独的输入框
-        const payload = toPayload(form.getFieldsValue(true), recipe)
-        if (mode === 'save') {
-          save.mutate(payload)
-          return
-        }
-        // 会把应用当前在用的配方换掉 → 先问一声，别悄悄改
-        const willSwitch =
-          Boolean(app?.selectedRecipeId) && app?.selectedRecipeId !== recipeId
-        if (willSwitch) {
-          modal.confirm({
-            title: '启用这份配方？',
-            content:
-              '启用后，这个应用之后发起的生产都会用这份配方，当前使用的那份会被替换。已经在跑的任务不受影响。',
-            okText: '启用',
-            cancelText: '取消',
-            // catch 掉是为了让弹窗关上——失败的反馈由 onError 在页面上给
-            // （422 会把缺的字段全标红），弹窗杵在那儿反而挡着看不见
-            onOk: () => saveAndEnable.mutateAsync(payload).catch(() => {}),
-          })
-          return
-        }
-        saveAndEnable.mutate(payload)
-      })
-      .catch(() => {
-        message.warning('还有必填项没填完')
-      })
+  const validate = async () => {
+    try {
+      await form.validateFields()
+    } catch {
+      const errors = form.getFieldsError().filter((field) => field.errors.length)
+      const sections = errors.map((field) => sectionOfField(field.name.join('.')))
+      if (errors.some((field) => revealImageOptions(field.name.join('.')))) setImageOptions(true)
+      setErrorSections(new Set(sections))
+      if (sections[0]) setSection(sections[0])
+      message.warning(errors[0]?.errors[0] ?? '请检查表单')
+      return
+    }
+    setErrorSections(new Set())
+    return toPayload(form.getFieldsValue(true), recipe)
   }
 
-  const navItems = useMemo(
-    () =>
-      SECTIONS.map((s) => ({
-        ...s,
-        hasError: errorSections.has(s.key),
-      })),
-    [errorSections],
-  )
-
-  const grants = Form.useWatch(['aiSetting', 'grants'], form) as Record<string, string[]> | undefined
-  const illustration = Form.useWatch('illustration', form) as Recipe['illustration'] | undefined
-  const grantCount = (k: SectionKey) => {
-    if (k === 'illustration') return illustration?.enabled ? `${illustration.imageCount} 张` : '关'
-    return grants?.[k]?.length ? `${grants[k].length} 个能力` : ''
+  const submit = async (enable: boolean) => {
+    if (save.isPending) return
+    const payload = await validate()
+    if (!payload) return
+    if (enable && app?.selectedRecipeId && !isSelected) {
+      modal.confirm({
+        title: '启用这份配方？',
+        content: '之后的生产会改用这份配方，已经在跑的任务不受影响。',
+        okText: '启用',
+        cancelText: '取消',
+        onOk: () => save.mutateAsync({ payload, enable }).catch(() => {}),
+      })
+      return
+    }
+    save.mutate({ payload, enable })
   }
 
+  const trial = async (input: Pick<SubmitJobRequest, 'topic' | 'variables' | 'sourceText'>) => {
+    const settings = await validate()
+    if (!settings) return
+    try {
+      return await trialRecipe(appId, recipeId, settings, input)
+    } catch (err) {
+      if (err instanceof ApiError && err.field !== 'topic' && applyFieldErrors(err)) return
+      throw err
+    }
+  }
+
+  const pending = save.isPending
+
+  if (isError && !recipe) {
+    return <Alert type="error" title="无法读取配方" action={<Button onClick={() => refetch()}>重新加载</Button>} />
+  }
   if (isLoading || !recipe) {
     return <Card><Skeleton active paragraph={{ rows: 8 }} /></Card>
   }
 
+  const sourceMode = values?.materialSpec?.sourceMode ?? recipe.materialSpec.sourceMode
+  const revisions = values?.reviewPolicy?.autoRevisionCount ?? recipe.reviewPolicy.autoRevisionCount
+  const summary = {
+    basic: label('layout', layout),
+    retrieval: { automatic: '自动检索', user_first: '自备优先', user_only: '仅用自备' }[sourceMode],
+    generation: drawing.enabled ? `配图 ${drawing.imageCount} 张` : '纯文字',
+    review: revisions ? `返修 ${revisions} 次` : '不返修',
+    delivery: '成品包',
+  }
+  const active = RECIPE_STEPS.find(({ sections }) => sections.some((key) => key === section))
+  const tabLabels: Partial<Record<SectionKey, string>> = {
+    generation: layout === 'note' ? '笔记文案' : '文章正文',
+    illustration: drawing.enabled ? `配图 · ${drawing.imageCount} 张` : '配图 · 关闭',
+    review: '草稿检查与返修',
+    check: '成品检查',
+  }
+  const errorIcon = <ExclamationCircleFilled aria-label="设置有误" style={{ color: brand.danger }} />
+
   return (
-    <div>
-      <div style={{ display: 'flex', alignItems: 'center', marginBottom: 18, gap: 12 }}>
+    <div className="recipe-editor">
+      <Modal open={blocker.state === 'blocked'} zIndex={1600}
+        title={copyDirty ? dirty ? '配方和副本都有未保存的改动' : '副本有未导出的修改' : '配方有未保存的改动'}
+        okText="放弃改动并离开" cancelText="继续编辑" okButtonProps={{ danger: true }}
+        onOk={() => blocker.proceed?.()} onCancel={() => blocker.reset?.()}>
+        离开后将丢失本次改动，试产记录仍会保留。
+      </Modal>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', marginBottom: 18, gap: 12 }}>
         <Button
           type="text"
           icon={<ArrowLeftOutlined />}
@@ -211,7 +245,7 @@ export default function RecipeEditorPage() {
         >
           返回应用配方
         </Button>
-        <Typography.Title level={4} style={{ margin: 0 }}>
+        <Typography.Title level={4} style={{ margin: 0, overflowWrap: 'anywhere' }}>
           {recipe.name}
         </Typography.Title>
         {isSelected ? (
@@ -225,26 +259,27 @@ export default function RecipeEditorPage() {
           {label('layout', layout)}
         </Tag>
         {!can.edit && <Tag variant="filled">只读</Tag>}
-        <Space style={{ marginLeft: 'auto', display: can.edit ? undefined : 'none' }}>
-          <Button loading={save.isPending} onClick={() => submit('save')} disabled={pending}>
+        {can.edit && <Space style={{ marginLeft: 'auto' }}>
+          {dirty && <span className="recipe-note">未保存</span>}
+          <Button type={isSelected ? 'primary' : 'default'} loading={pending && !save.variables?.enable} onClick={() => submit(false)} disabled={pending}>
             保存
           </Button>
-          <Button
+          {!isSelected && <Button
             type="primary"
-            loading={saveAndEnable.isPending}
-            onClick={() => submit('enable')}
-            disabled={pending}
+            loading={pending && save.variables?.enable}
+            onClick={() => submit(true)}
+            disabled={pending || !app}
           >
             保存并启用
-          </Button>
-        </Space>
+          </Button>}
+        </Space>}
       </div>
 
       {!can.edit && (
         <Alert
           type="info"
           showIcon
-          message={`你在这个空间是「${ROLE_LABEL[space.role]}」，可以用这份配方生产，不能修改。需要改动请联系空间管理员。`}
+          title={`你在这个空间是「${ROLE_LABEL[space.role]}」，可以用已就绪的配方生产，不能修改。需要改动请联系空间管理员。`}
           style={{ marginBottom: 16 }}
         />
       )}
@@ -254,93 +289,125 @@ export default function RecipeEditorPage() {
           type="warning"
           showIcon
           closable
-          message={readyHint}
+          title={readyHint}
           onClose={() => setReadyHint(null)}
           style={{ marginBottom: 16 }}
         />
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '184px minmax(0, 1fr) 340px', gap: 20, alignItems: 'start' }}>
-        <Card style={{ position: 'sticky', top: 72 }} styles={{ body: { padding: 8 } }}>
-          {navItems.map((s, i) => (
-            <div key={s.key}>
-              {/* 基本信息与各步之间留一道细线，不写分组名 */}
-              {s.group && !navItems[i - 1]?.group && (
-                <div style={{ borderTop: `1px solid ${brand.line}`, margin: '6px 12px' }} />
-              )}
-              <div
-                onClick={() => setSection(s.key)}
-                style={{
-                  padding: '9px 12px',
-                  borderRadius: 8,
-                  cursor: 'pointer',
-                  background: section === s.key ? brand.inkSoft : 'transparent',
-                  color: section === s.key ? brand.ink : brand.text,
-                  fontWeight: section === s.key ? 600 : 400,
-                  display: 'flex',
-                  alignItems: 'center',
-                }}
-              >
-                {s.label}
-                <span style={{ marginLeft: 'auto' }}>
-                  {s.hasError ? (
-                    <Badge count={<ExclamationCircleFilled style={{ color: brand.danger }} />} />
-                  ) : s.group ? (
-                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>{grantCount(s.key)}</Typography.Text>
-                  ) : (
-                    <CheckCircleFilled style={{ color: '#d1d5db', fontSize: 12 }} />
-                  )}
-                </span>
-              </div>
-            </div>
-          ))}
+      <div className="recipe-grid">
+        <Card className="recipe-steps" styles={{ body: { padding: 8 } }}>
+          <nav className="recipe-nav" aria-label="配方步骤">
+            {RECIPE_STEPS.map((step) => {
+              const first = step.sections[0]
+              const error = step.sections.find((key) => errorSections.has(key))
+              return (
+                <button type="button" key={first} aria-current={active === step ? 'step' : undefined}
+                  onClick={() => setSection(error ?? (active === step ? section : first))}>
+                  <span>{step.label}</span>
+                  {error ? errorIcon : <small>{summary[first]}</small>}
+                </button>
+              )
+            })}
+          </nav>
         </Card>
 
         <Form
+          className="recipe-fields"
           form={form}
+          initialValues={toFormValues(recipe)}
           layout="vertical"
-          disabled={!can.edit}
+          disabled={!can.edit || pending}
           requiredMark
           scrollToFirstError
+          onFieldsChange={(_, fields) => {
+            if (!errorSections.has('illustration')) return
+            if (fields.some((field) => field.errors?.length && sectionOfField(field.name.join('.')) === 'illustration')) return
+            setErrorSections((current) => {
+              const next = new Set(current)
+              next.delete('illustration')
+              return next
+            })
+          }}
           onValuesChange={(changed: { layout?: Layout }) => {
+            setReadyHint(null)
             // 换版式时，图片比例还是旧版式的默认值就跟着换
             if (!changed.layout) return
             const ratio = form.getFieldValue(['illustration', 'imageRatio']) as ImageRatio | undefined
-            const next = ratioAfterLayoutChange(prevLayout.current, changed.layout, ratio)
+            const next = ratioAfterLayoutChange(layout, changed.layout, ratio)
             if (next !== ratio) form.setFieldValue(['illustration', 'imageRatio'], next)
-            prevLayout.current = changed.layout
           }}
         >
           {/* 用 display:none 而不是卸载——保持所有字段挂载，这样 setFields 能标红当前没显示的块 */}
           <Card style={{ display: section === 'basic' ? 'block' : 'none' }}>
             <BasicSection />
           </Card>
+          {active && active.sections.length > 1 && (
+            <Tabs activeKey={section} onChange={(key) => setSection(key as SectionKey)}
+              items={active.sections.map((key) => ({
+                key, label: tabLabels[key], icon: errorSections.has(key) ? errorIcon : undefined,
+              }))} />
+          )}
           <div style={{ display: section === 'retrieval' ? 'block' : 'none' }}>
-            <StageSection stage="retrieval" appType={recipe.appType} recipeName={recipe.name} appTypeName={recipe.appTypeName}>
-              <MaterialSection form={form} bare />
-            </StageSection>
+            <MaterialSource />
+            {/* 不联网时保留检索配置。后端仍校验来源冲突等字段，出错时需展开供用户修正。 */}
+            <div hidden={sourceMode === 'user_only' && !errorSections.has('retrieval')}>
+              <StageSection stage="retrieval" appType={recipe.appType} recipeName={recipe.name} appTypeName={recipe.appTypeName}>
+                <MaterialSection form={form} />
+              </StageSection>
+            </div>
           </div>
           <div style={{ display: section === 'generation' ? 'block' : 'none' }}>
             <StageSection stage="generation" appType={recipe.appType} recipeName={recipe.name} appTypeName={recipe.appTypeName} />
           </div>
           <div style={{ display: section === 'review' ? 'block' : 'none' }}>
             <StageSection stage="review" appType={recipe.appType} recipeName={recipe.name} appTypeName={recipe.appTypeName}>
-              <ReviewSection bare />
+              <ReviewSection drawing={drawing.enabled} />
             </StageSection>
           </div>
           <div style={{ display: section === 'illustration' ? 'block' : 'none' }}>
-            <IllustrationSection />
+            <IllustrationSection images={images} layout={layout} disabled={!can.edit || pending}
+              expanded={imageOptions} onExpand={setImageOptions} />
           </div>
+          {section === 'check' && (
+            <Card>
+              <CheckSection images={images} layout={layout} onSelect={setSection} />
+            </Card>
+          )}
+          {section === 'delivery' && (
+            <Card>
+              <DeliverySection images={images} layout={layout} onSelect={setSection} />
+            </Card>
+          )}
         </Form>
 
-        <div style={{ position: 'sticky', top: 72 }}>
+        <CopyGuardContext.Provider value={setCopyDirty}>
+        <div className="recipe-trial">
           <TrialCard
+            key={`${space.spaceId}:${appId}:${recipeId}`}
+            userOnly={sourceMode === 'user_only'}
+            dirty={dirty}
+            pending={pending}
+            active={isSelected}
+            onTrial={can.edit ? trial : undefined}
+            prompts={values?.aiSetting?.prompts ?? recipe.aiSetting?.prompts}
+            onAdopt={can.edit ? ({ stage, text }) => {
+              form.setFieldValue(['aiSetting', 'prompts', stage], text)
+              if (stage === 'illustration') setImageOptions(true)
+              setSection(stage)
+              setReadyHint(null)
+              message.success('已带入提示词，未自动保存')
+            } : undefined}
             appId={appId}
             recipeId={recipeId}
             ready={recipe.status === 'ready'}
-            variables={findVariables(...Object.values(recipe.aiSetting?.prompts ?? {}))}
+            layout={layout}
+            drawing={drawing}
+            variables={trialVariables(values?.aiSetting?.prompts ?? recipe.aiSetting?.prompts,
+              drawing.enabled && usesPainter(drawing.methods), sourceMode)}
           />
         </div>
+        </CopyGuardContext.Provider>
       </div>
     </div>
   )

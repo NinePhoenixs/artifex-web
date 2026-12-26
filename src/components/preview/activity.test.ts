@@ -1,3 +1,4 @@
+/** @author Codex 生产过程的动作与资料来源 */
 import { describe, expect, it } from 'vitest'
 import type { AiRun, ProductionJob } from '@/api/types'
 import { activityOf, describeStep } from './activity'
@@ -16,6 +17,15 @@ describe('正在做什么', () => {
     expect(describeStep('generation', { seq: 1, kind: 'skill', name: '长文写法', inputSummary: '', outputSummary: '', status: 'succeeded', costMs: 0 }, false))
       .toBe('读了技能「长文写法」')
     expect(describeStep('retrieval', { seq: 3, kind: 'model', name: 'm', inputSummary: '', outputSummary: '调用 web_search(…)', status: 'succeeded', costMs: 0 }, false)).toBe('')
+  })
+
+  it('只有手动输入资料时不声称搜索到了资料', () => {
+    const job = {
+      steps: [{ step: 'material', status: 'succeeded', results: [
+        { format: 'material_list', content: { items: [{ origin: 'user' }] } },
+      ] }],
+    } as ProductionJob
+    expect(activityOf(job, []).map((item) => item.text)).toEqual(['使用你提供的 1 条资料'])
   })
 
   it('按时间倒序，找完资料补一条「找到 N 条资料」', () => {

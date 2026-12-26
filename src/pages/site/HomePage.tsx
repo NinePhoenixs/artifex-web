@@ -1,3 +1,9 @@
+/**
+ * @name HomePage
+ * @description 官网内容生产示例、配方和交付流程
+ * @author Codex
+ * @date 2026/12/20 12:19
+ */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Input, Tag } from 'antd'
 import {
@@ -7,35 +13,46 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import { getAuthOptions } from '@/api/endpoints'
 import { qk } from '@/api/queryKeys'
+import { CONTENT_STEPS } from '@/constants/stage'
 import SiteLayout from './SiteLayout'
 import { Count, CtaBand, REDUCE, sleep, useInView, useReveal } from './parts'
 
-/* ---------------- 演示数据：一篇港校专业资讯的小红书笔记 ---------------- */
-const TRY = ['港校新开专业介绍', '新品上架种草笔记', '每周行业简报']
-const heroTitleFor = (text: string) => {
-  if (/周报|简报/.test(text)) return '第 46 周家居行业简报'
-  if (/新品|种草|商品/.test(text)) return '一条毯子，从沙发盖到午睡'
-  return '港理工 27fall 新开 AI 硕士｜先看这 3 点'
+interface Demo {
+  label: string
+  match: RegExp
+  title: string
+  body: string
+  details: [string, string, string, string]
+  checks: string[]
 }
-const AW_STEPS: [string, string][] = [
-  ['接到任务', '试产一篇 · 港校专业资讯'], ['找资料', '联网 3 次 · 读网页 5 篇'], ['写 · 第 1 稿', '小红书笔记 · 486 字'],
-  ['检查 · 第 1 轮', '有个日期没来源 → 退回'], ['写 · 第 2 稿', '带着修改意见'], ['检查 · 第 2 轮', '全部通过'],
-  ['配图', '3 张 · 3:4'], ['交付', '成品页 · 一键复制'],
+const DEMOS: Demo[] = [
+  {
+    label: '港校新开专业介绍', match: /港校|新开专业|港理工|留学申请/,
+    title: '港理工 27fall 新开 AI 硕士｜先看这 3 点',
+    body: '准备申请人工智能硕士，先看课程、背景要求和申请时间。把机器学习方向的必修课与你的本科成绩单放在一起，对照先修要求。最后核对申请轮次，别把不同批次的截止日期混在一起。',
+    details: ['学校官网 · 课程页与招生简章', '小红书笔记 · 封面和插图', '核对申请条件和图片位置', '正文和配图打包下载'],
+    checks: ['课程名称与官网一致', '申请要求有出处', '没有录取承诺', '封面和插图齐全'],
+  },
+  {
+    label: '新品上架种草笔记', match: /新品|种草|商品|上架/,
+    title: '一条毯子，从沙发盖到午睡',
+    body: '午休时把毯子搭在肩上，晚上窝进沙发再盖到脚尖。不用的时候对折，搭在沙发扶手上。选尺寸前，不妨先量量沙发的进深，再想想自己平时喜欢蜷着还是伸直腿。',
+    details: ['商品资料 · 面料和尺寸表', '种草笔记 · 场景封面', '核对商品描述和封面', '正文和封面打包下载'],
+    checks: ['描述符合商品资料', '未虚构使用经历', '没有绝对化用语', '封面已生成'],
+  },
+  {
+    label: '每周行业简报', match: /周报|简报|周刊/,
+    title: '家居行业周报｜本周上新观察',
+    body: '本周跟踪的家居品牌里，客厅新品集中在两类：可拆洗的布艺沙发和带储物功能的边几。前者强调日常清洁，后者主打小空间收纳。下周继续关注首批买家反馈，区分宣传卖点和实际体验。',
+    details: ['品牌公告 · 本周上新清单', '纯文字简报 · 不配图', '核对来源和统计范围', '复制简报正文'],
+    checks: ['只保留本周信息', '新品有来源', '观察和判断分开', '简报结构完整'],
+  },
 ]
-const DEMO_TEXT = '📌 港理工今年新开了人工智能硕士，学制 1 年。申请 2 月 25 日截止，雅思总分 6.5、单项 5.5。课程分机器学习和应用两条线，适合想快速转方向的同学。'
-const WORDS = DEMO_TEXT.match(/.{1,3}/gu) ?? []
-const DEMO_CHECKS = ['日期和分数都能在资料里找到', '没有绝对化用语', '分点短，不挤成一行', '符合小红书笔记版式']
-const PIN: [string, string][] = [
-  ['接到任务', '试产一篇 · 港校专业资讯'], ['找资料', '联网 3 次 · 读网页 5 篇 · 41 秒'], ['写', '第 1 稿 486 字 · 第 2 稿 502 字'],
-  ['检查', '第 1 轮退回 · 第 2 轮全部通过'], ['配图', '3 张 · 3:4 · 单张失败不影响成稿'], ['交付', '成品页 · 一键复制 · 打包下载图片'],
-]
-const STORY: [string, string, string][] = [
-  ['01 · 接到任务', '在控制台点一下，或者由你的系统发起', '在配方页点「试产一篇」，或者由你的业务系统调用接口。不管从哪进来，都变成同一种「生产任务」。'],
-  ['02 · 找资料', '搜几轮、读哪些网页，AI 自己判断', '你在配方里说资料从哪来、要多严谨。它会拆关键词、联网搜索、读网页，够了就停，每条资料都记下出处。'],
-  ['03 · 写', '照配方写', '配方像交代新同事一样，写清楚目标、读者、写法和不要做的事。版式规则自动带上，不用每次重复。'],
-  ['04 · 检查', '逐条对照审稿标准', '资料里查不到的数字、绝对化用语、版式问题，一条条列出来。能改的带着修改意见自动返修。'],
-  ['05 · 配图', '按版式出图', '检查通过后，按配方定的张数、比例和风格画图。单张没画出来，不影响成稿交付。'],
-  ['06 · 交付', '成品页里直接拿走', '成稿一键复制，图片打包下载。每一步做了什么、用了哪个模型、花了多少，都留着记录。'],
+const STORY = [
+  ['学校官网 · 课程页与招生简章', '先确定资料从哪来', '写港校专业介绍时，可以指定学校官网。课程和申请要求都有出处，读者也能回到原文核对。'],
+  ['笔记正文 · 封面和插图', '按配方决定做出什么', '行业简报可以只写文字。小红书笔记除了正文，还可以分别设置封面和插图的数量、比例与风格。'],
+  ['来源 · 版式 · 图片完整性', '逐条核对内容和成品', '核对资料出处、措辞与版式。图文稿还要检查图片文件和插图位置，缺少的图片会单独标出。'],
+  ['正文可复制 · 图文可打包', '把需要的成品带走', '纯文字可以直接复制。图文稿缺图时先保留正文，补齐图片后一起下载。试产不会自动发布。'],
 ]
 const PD_TEXT = '写港校新开专业的介绍，发小红书，读者是准备申请的本科生。日期和分数不能编。'
 const PD_Q: [string, string[]][] = [['资料从哪来？', ['联网搜索', '学校官网']], ['用哪个版式？', ['小红书笔记']], ['要配图吗？', ['3 张 · 3:4']]]
@@ -58,13 +75,16 @@ const FORMS: [ReactNode, string, boolean][] = [
 ]
 
 /* ---------------- 产品窗口：随滚动展开，循环演示一次生产 ---------------- */
-function ProductWindow({ title, runKey }: { title: string; runKey: number }) {
+function ProductWindow({ demo }: { demo: Demo }) {
   const winRef = useRef<HTMLDivElement>(null)
-  const [steps, setSteps] = useState<string[]>(() => AW_STEPS.map(() => ''))
-  const [st, setSt] = useState<[string, string]>(['blue', '正在找资料'])
-  const [n, setN] = useState(0)
-  const [caret, setCaret] = useState(false)
-  const [chk, setChk] = useState(0)
+  const [phase, setPhase] = useState(REDUCE ? CONTENT_STEPS.length : 0)
+  const [progress, setProgress] = useState(0)
+  const words = demo.body.match(/.{1,3}/gu) ?? []
+  const done = phase === CONTENT_STEPS.length
+  const writing = phase === 1
+  const checking = phase === 2
+  const visibleWords = phase === 0 ? 0 : writing ? progress : words.length
+  const visibleChecks = phase < 2 ? 0 : checking ? progress : demo.checks.length
 
   useEffect(() => {
     const w = winRef.current
@@ -86,39 +106,19 @@ function ProductWindow({ title, runKey }: { title: string; runKey: number }) {
   }, [])
 
   useEffect(() => {
-    let alive = true
-    const guard = () => {
-      if (!alive) throw new Error('stop')
-    }
-    const mark = (i: number, v: string) => setSteps((s) => s.map((x, j) => (j === i ? v : x)))
-    const go = async (i: number, cls = 'done', wait = 520) => {
-      guard(); mark(i, 'now'); await sleep(wait); guard(); mark(i, cls)
-    }
-    const run = async (): Promise<void> => {
-      setSteps(AW_STEPS.map(() => '')); setN(0); setCaret(false); setChk(0)
-      setSt(['blue', '正在找资料'])
-      await go(0); await go(1, 'done', 900)
-      setSt(['blue', '正在写']); mark(2, 'now')
-      if (REDUCE) setN(WORDS.length)
-      else for (let i = 1; i <= WORDS.length; i++) { guard(); setN(i); await sleep(38) }
-      guard(); setCaret(true); mark(2, 'done')
-      setSt(['orange', '检查中']); await go(3, 'back', 700)
-      await go(4, 'done', 500)
-      mark(5, 'now')
-      for (let i = 1; i <= DEMO_CHECKS.length; i++) { guard(); setChk(i); await sleep(360) }
-      guard(); mark(5, 'done')
-      setSt(['blue', '正在配图']); await go(6, 'done', 800)
-      await go(7, 'done', 500)
-      setSt(['green', '已交付'])
-      await sleep(4200); guard()
-      return run()
-    }
-    const t = setTimeout(() => run().catch(() => {}), runKey ? 150 : 900)
-    return () => {
-      alive = false
-      clearTimeout(t)
-    }
-  }, [runKey])
+    if (REDUCE) return
+    const typing = writing && progress < words.length
+    const reviewing = checking && progress < demo.checks.length
+    const delay = typing ? 48 : reviewing ? 360 : done ? 4200 : 900
+    const t = setTimeout(() => {
+      if (typing || reviewing) setProgress(progress + 1)
+      else {
+        setPhase(done ? 0 : phase + 1)
+        setProgress(0)
+      }
+    }, delay)
+    return () => clearTimeout(t)
+  }, [phase, progress, writing, words.length, checking, demo.checks.length, done])
 
   const SB: [ReactNode, string, boolean?][] = [
     [<HomeOutlined />, '工作台'], [<AuditOutlined />, '待复核'], ['内容生产', ''], [<AppstoreOutlined />, '应用'],
@@ -127,7 +127,7 @@ function ProductWindow({ title, runKey }: { title: string; runKey: number }) {
   return (
     <div className="ws-shot">
       <div className="ws-win" ref={winRef}>
-        <div className="chrome"><i /><i /><i /><span className="url">稿谱 / 生产记录 / {title}</span></div>
+        <div className="chrome"><i /><i /><i /><span className="url">稿谱 / 生产示例 / {demo.label}</span></div>
         <div className="ws-aw">
           <div className="ws-aw-sb">
             {SB.map(([icon, label, on]) => (label === ''
@@ -135,25 +135,33 @@ function ProductWindow({ title, runKey }: { title: string; runKey: number }) {
               : <div key={label} className={'it' + (on ? ' on' : '')}>{icon}{label}</div>))}
           </div>
           <div className="ws-aw-steps">
-            <div className="cap">一次生产 · 港校专业资讯</div>
-            {AW_STEPS.map((s, i) => (
-              <div key={i} className={'ws-step ' + steps[i]}>
-                <span className="nd">{steps[i] === 'done' ? <CheckOutlined style={{ fontSize: 9 }} /> : steps[i] === 'back' ? '↺' : null}</span>
-                <div><b>{s[0]}</b><small>{s[1]}</small></div>
+            <div className="cap">一次生产 · {demo.label}</div>
+            {CONTENT_STEPS.map((label, i) => (
+              <div key={label} className={'ws-step ' + (i < phase ? 'done' : i === phase ? 'now' : '')}>
+                <span className="nd">{i < phase && <CheckOutlined style={{ fontSize: 9 }} />}</span>
+                <div><b>{label}</b><small>{demo.details[i]}</small></div>
               </div>
             ))}
           </div>
           <div className="ws-aw-main">
             <div className="row" style={{ justifyContent: 'space-between' }}>
-              <span className="ttl">{title}</span>
-              <Tag color={st[0]} variant="filled">{st[1]}</Tag>
+              <span className="ttl">{demo.title}</span>
+              <div className="ws-demo-status">
+                <Tag color={done ? 'green' : checking ? 'orange' : 'blue'} variant="filled">
+                  {done ? '已交付' : `正在${CONTENT_STEPS[phase]}`}
+                </Tag>
+                <small>{demo.details[Math.min(phase, demo.details.length - 1)]}</small>
+              </div>
             </div>
             <div className="ws-stream">
-              {WORDS.slice(0, n).map((w, i) => <span key={i} className="w">{w}</span>)}
-              {caret ? <span className="ws-caret" /> : null}
+              {words.map((w, i) => (
+                <span key={i} className={i < visibleWords ? 'w' : 'pending'}>
+                  {w}{writing && i + 1 === visibleWords && <span className="ws-caret" />}
+                </span>
+              ))}
             </div>
             <div className="ws-chk">
-              {DEMO_CHECKS.slice(0, chk).map((c) => <div key={c}><CheckCircleOutlined />{c}</div>)}
+              {demo.checks.slice(0, visibleChecks).map((c) => <div key={c}><CheckCircleOutlined />{c}</div>)}
             </div>
           </div>
         </div>
@@ -162,9 +170,10 @@ function ProductWindow({ title, runKey }: { title: string; runKey: number }) {
   )
 }
 
-/* ---------------- 一条线，六个站：左边钉住，右边随滚动讲 ---------------- */
+/* ---------------- 左侧进度跟随右侧的生产流程 ---------------- */
 function Story() {
   const [act, setAct] = useState(0)
+  const last = CONTENT_STEPS.length - 1
   const stepsRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const els = stepsRef.current?.querySelectorAll<HTMLElement>('.st-b') ?? []
@@ -178,21 +187,21 @@ function Story() {
     <section className="ws-sec" id="how">
       <div className="ws-wrap">
         <div className="ws-h" data-reveal>
-          <div className="ws-kick">一条线，六个站</div>
-          <h2>每一次生产，都沿着同一条线走完</h2>
-          <p>不管是有人点一下，还是业务系统调用，进来之后都走同一条流程。每一站都留记录，哪一站出了问题就单独重来。</p>
+          <div className="ws-kick">图文生产示例</div>
+          <h2>从选题到可以带走的成品</h2>
+          <p>搜集资料、创作、检查、交付。应用不同，资料来源、创作要求和交付内容也不同。</p>
         </div>
         <div className="ws-story">
           <div className="ws-pin">
             <div className="ws-pin-line">
               <svg preserveAspectRatio="none" viewBox="0 0 4 100">
                 <line className="bg" x1="2" y1="0" x2="2" y2="100" />
-                <line className="fg" x1="2" y1="0" x2="2" y2="100" pathLength={100} strokeDasharray="100" style={{ strokeDashoffset: 100 - act * 20 }} />
+                <line className="fg" x1="2" y1="0" x2="2" y2="100" pathLength={100} strokeDasharray="100" style={{ strokeDashoffset: 100 - act * 100 / last }} />
               </svg>
-              {PIN.map((p, i) => (
-                <div key={i} className={'ws-pin-st' + (i < act ? ' lit' : '') + (i === act ? ' now' : '')} style={{ top: `calc(${i} * (100% - 64px) / 5)` }}>
+              {CONTENT_STEPS.map((label, i) => (
+                <div key={label} className={'ws-pin-st' + (i < act ? ' lit' : '') + (i === act ? ' now' : '')} style={{ top: `calc(${i} * (100% - 64px) / ${last})` }}>
                   <div className="nd"><i /></div>
-                  <div className="ws-pin-card"><b>{p[0]}</b><div>{p[1]}</div></div>
+                  <div className="ws-pin-card"><b>{label}</b><div>{STORY[i][0]}</div></div>
                 </div>
               ))}
             </div>
@@ -200,7 +209,7 @@ function Story() {
           <div className="ws-story-steps" ref={stepsRef}>
             {STORY.map((s, i) => (
               <div key={i} className={'st-b' + (i === act ? ' on' : '')} data-i={i}>
-                <div className="n">{s[0]}</div><h3>{s[1]}</h3><p>{s[2]}</p>
+                <div className="n">0{i + 1} · {CONTENT_STEPS[i]}</div><h3>{s[1]}</h3><p>{s[2]}</p>
               </div>
             ))}
           </div>
@@ -383,16 +392,23 @@ function Bento() {
 export default function HomePage() {
   const root = useReveal<HTMLDivElement>()
   const { data: options } = useQuery({ queryKey: qk.authOptions(), queryFn: getAuthOptions })
-  const open = options?.registration === 'open'
+  const open = options ? options.registration === 'open' : undefined
   const [ask, setAsk] = useState('写港校新开专业的介绍，发小红书')
-  const [title, setTitle] = useState(heroTitleFor(''))
+  const [demo, setDemo] = useState(DEMOS[0])
+  const [unmatched, setUnmatched] = useState(false)
   const [runKey, setRunKey] = useState(0)
   const go = (text?: string) => {
     const t = (text ?? ask).trim()
     if (!t) return
-    setTitle(heroTitleFor(t))
+    const selected = DEMOS.find((item) => item.match.test(t))
+    setUnmatched(!selected)
+    if (!selected) return
+    setDemo(selected)
     setRunKey((k) => k + 1)
-    document.querySelector('.ws-win')?.scrollIntoView({ behavior: REDUCE ? 'auto' : 'smooth', block: 'center' })
+    document.querySelector('.ws-win')?.scrollIntoView({
+      behavior: REDUCE ? 'auto' : 'smooth',
+      block: window.matchMedia('(max-width: 960px)').matches ? 'start' : 'center',
+    })
   }
 
   return (
@@ -401,17 +417,18 @@ export default function HomePage() {
         <section className="ws-hero">
           <div className="ws-wrap">
             <h1 data-reveal>把内容生产，交给一套靠得住的流程</h1>
-            <p className="lede" data-reveal="2">说清楚要什么内容，它自己找资料、写、检查、配图。每一篇都查得到来路。</p>
+            <p className="lede" data-reveal="2">从搜集资料到交付，按应用的配方创作和检查。纯文字、图文都可以。</p>
             <div className="ws-ask" data-reveal="3">
-              <Input size="large" value={ask} onChange={(e) => setAsk(e.target.value)} onPressEnter={() => go()}
+              <Input size="large" value={ask} onChange={(e) => { setAsk(e.target.value); setUnmatched(false) }} onPressEnter={() => go()}
                 aria-label="描述你要持续产出的内容" placeholder="描述你要持续产出的内容" />
-              <Button type="primary" size="large" onClick={() => go()} icon={<ArrowRightOutlined />} iconPlacement="end">演示一遍</Button>
+              <Button type="primary" size="large" disabled={!ask.trim()} onClick={() => go()} icon={<ArrowRightOutlined />} iconPlacement="end">演示一遍</Button>
             </div>
+            {unmatched && <div role="status" className="ws-no-demo">暂时没有匹配这个主题的示例。</div>}
             <div className="ws-try" data-reveal="3">
-              试试：{TRY.map((t) => <button key={t} type="button" onClick={() => { setAsk(t); go(t) }}>{t}</button>)}
+              试试：{DEMOS.map(({ label }) => <button key={label} type="button" onClick={() => { setAsk(label); go(label) }}>{label}</button>)}
             </div>
           </div>
-          <ProductWindow title={title} runKey={runKey} />
+          <ProductWindow key={runKey} demo={demo} />
           <div style={{ height: 96 }} />
         </section>
 

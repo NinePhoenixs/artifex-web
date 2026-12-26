@@ -102,9 +102,28 @@ export type ImageRatio = '3:4' | '1:1' | '4:3' | '16:9' | '9:16'
 /** 版式：成品做成什么样子。note 小红书笔记（图在上、字在下）/ article 文章（图插在正文里） */
 export type Layout = 'note' | 'article'
 
-/** 「配图」这一步：检查通过后按成稿出图，第一张当封面。画什么风格写在 aiSetting.prompts.illustration */
-export interface IllustrationSetting {
+export type ImageRequirement = 'none' | 'optional' | 'required'
+export type VisualMethod = 'card' | 'flow' | 'diagram' | 'chart' | 'scene' | 'hybrid' | 'asset' | 'screenshot'
+export interface VisualAsset {
+  fileId: string
+  name: string
+  kind: 'asset' | 'screenshot'
+  width: number
+  height: number
+}
+export interface VisualOptions {
+  methods?: VisualMethod[]
+  theme?: 'jade' | 'ink' | 'coral'
+  brand?: string
+  assetIds?: string[]
+}
+export type DeliveryStatus = 'ready' | 'warning' | 'incomplete' | 'review'
+
+/** 不指定角色时兼容旧配方：开启后首张为封面，其余为插图，均可选。 */
+export interface IllustrationSetting extends VisualOptions {
   enabled: boolean
+  cover?: ImageRequirement
+  inline?: ImageRequirement
   /** 1~9 */
   imageCount: number
   imageRatio: ImageRatio
@@ -534,11 +553,12 @@ export interface JobFile {
 
 /** 资料清单（找资料交出） */
 export interface MaterialList {
-  items: { no: number; title: string; url: string; excerpt: string; publishedAt: string }[]
+  items: { no: number; origin?: 'user'; title: string; url: string; excerpt: string; publishedAt: string }[]
 }
 
 /** 图文稿（写交出）。body 是 Markdown */
 export interface ArticleDraft {
+  visualPlan?: { no: number; role: FileRole; purpose: string; anchor: string; kind: string; labels?: string }[]
   title: string
   titleCandidates: string[]
   body: string
@@ -557,6 +577,13 @@ export interface ReviewReport {
 /** 图片组（配图交出），含没画出来的 */
 export interface ImageSet {
   images: {
+    method?: VisualMethod
+    kind?: string
+    reason?: string
+    attempts?: number
+    retryReason?: string
+    assetId?: string
+    labels?: string
     no: number
     role: FileRole
     caption: string
@@ -569,6 +596,7 @@ export interface ImageSet {
 
 /** 图文成品（交付物）。body 是 Markdown，可用 ![说明](image:序号) 放图 */
 export interface Article {
+  check?: { status: DeliveryStatus; issues: string[]; verifiedImages: number }
   /** 版式；早期的交付物没有，按小红书笔记 */
   layout?: Layout
   title: string
@@ -607,6 +635,7 @@ export interface Deliverable {
 }
 
 export interface ProductionJob {
+  quotaReserved?: boolean
   jobId: string
   appId: string
   recipeId: string
@@ -621,15 +650,25 @@ export interface ProductionJob {
   finalResultId: string
   /** 交付了，但自动修改用完仍有没做到的检查项，要人看一下 */
   needsReview?: boolean
+  deliveryStatus?: DeliveryStatus
+  missingImages?: { no: number; role: FileRole; caption: string; ratio: string; required: boolean }[]
   steps: JobStepRecord[]
   /** 还没交付为 null */
   deliverable: Deliverable | null
   /** 受理时生效的配方设置，复盘用 */
-  recipeSnapshot?: { illustration?: { enabled: boolean; count: number }; layout?: Layout } & Record<string, unknown>
+  recipeSnapshot?: {
+    trial?: boolean
+    recipeName?: string
+    layout?: Layout
+    autoRevisionCount?: number
+    usesPlatformModel?: boolean
+    illustration?: VisualOptions & { available?: VisualMethod[]; notice?: string; enabled: boolean; count: number; ratio?: ImageRatio; cover?: ImageRequirement; inline?: ImageRequirement; prompt?: string }
+  } & Record<string, unknown>
 }
 
 export interface SubmitJobRequest {
   appId: string
+  sourceText?: string
   subjectId: string
   recipeId: string
   topic: string
@@ -640,6 +679,7 @@ export interface SubmitJobRequest {
 /** GET /v1/production-jobs 列表项 */
 export interface JobListItem {
   jobId: string
+  trial?: boolean
   appId: string
   recipeId: string
   topic: string
@@ -649,6 +689,7 @@ export interface JobListItem {
   title: string
   /** 交付了，但自动修改用完仍有没做到的检查项，要人看一下 */
   needsReview?: boolean
+  deliveryStatus?: DeliveryStatus
   createdAt: string
   updatedAt: string
 }

@@ -1,5 +1,7 @@
+/** @author Codex 生产角色进度、步骤摘要和异常提示 */
 import type { AiRun, JobStepName, JobStepRecord, ProductionJob } from '@/api/types'
-import { stepResults } from '@/components/jobArtifacts'
+import { materialSummary, stepResults } from '@/components/jobArtifacts'
+import { jobTag } from '@/components/jobStatus'
 import type { CrewId } from './characters'
 
 /** 进度里的一步由哪个角色做。 */
@@ -37,7 +39,7 @@ const RUN_STAGE: Partial<Record<CrewStep, AiRun['stage']>> = {
 
 /** 这次生产要走哪几步：配方开了配图、或已经有配图这一步，才有画师。 */
 export function crewSteps(job: ProductionJob): CrewStep[] {
-  const drawing = Boolean(job.recipeSnapshot?.illustration?.enabled) || job.steps.some((s) => s.step === 'illustration')
+  const drawing = (!job.needsReview && Boolean(job.recipeSnapshot?.illustration?.enabled)) || job.steps.some((s) => s.step === 'illustration')
   return ['material', 'generation', 'review', ...(drawing ? ['illustration' as const] : []), 'delivery']
 }
 
@@ -49,6 +51,14 @@ export function revisionCount(job: ProductionJob): number {
   return job.steps.filter(isRevision).length
 }
 
+export function revisionSummary(job: ProductionJob): string {
+  const actual = revisionCount(job)
+  const max = job.recipeSnapshot?.autoRevisionCount
+  if (max === undefined) return `返修 ${actual} 次`
+  if (max === 0) return '未开启自动返修'
+  return `返修 ${actual} / ${max} 次${actual >= max && job.needsReview ? '，已达上限' : ''}`
+}
+
 /** 2:57 这种用时。 */
 export function clock(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000))
@@ -57,13 +67,30 @@ export function clock(ms: number): string {
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 
+const outputFields = new Map([
+  ['materials', '资料清单'], ['title', '标题'], ['titleCandidates', '备选标题'],
+  ['body', '正文'], ['tags', '话题标签'], ['imageHints', '配图建议'], ['items', '检查结果'],
+])
+
 /** 失败原因给人看的那一段：去掉「AI 检查: 运行 run-xxx failed:」这类技术前缀。 */
 export function friendlyError(msg: string): string {
-  return msg
+  const reason = msg
     .replace(/运行\s*run-[\w-]+\s*(failed|over_limit)?[:：]\s*/g, '')
     .replace(/^(AI\s*(检查|生成)|找资料没完成)[:：]\s*/, '')
     .replace(/^运行 Agent 出错[:：]\s*/, '')
     .trim()
+  const retained = /^(写|检查)没做完：[\s\S]*；交付第 (\d+) 稿，需人工复核$/.exec(reason)
+  if (retained) {
+    const action = retained[1] === '写' ? '返修' : '草稿检查'
+    return `${action}未完成，已保留第 ${retained[2]} 稿，请人工复核。`
+  }
+  const missing = /^结果格式不符合阶段要求：缺少 (.+)$/.exec(reason)
+  if (missing) {
+    const fields = missing[1].split(/[、,]\s*/).map((field) => outputFields.get(field))
+    return fields.every(Boolean) ? `AI 没有返回${fields.join('、')}` : 'AI 返回的内容不完整'
+  }
+  if (reason === '结果格式不符合阶段要求：不是 JSON 对象') return 'AI 返回的内容格式有误，系统无法读取'
+  return reason
 }
 
 /** 每个角色现在的状态和说明。 */
@@ -88,7 +115,7 @@ function doneCaption(job: ProductionJob, step: CrewStep, s: JobStepRecord): stri
   switch (step) {
     case 'material': {
       const list = s.results.find((r) => r.format === 'material_list')
-      return list && list.format === 'material_list' ? `找到 ${list.content.items.length} 条资料 · ${t}` : `没联网，直接写 · ${t}`
+      return list ? `${materialSummary(list.content.items)} · ${t}` : `没联网，直接写 · ${t}`
     }
     case 'generation':
       return `第 ${s.attempt} 稿写好 · ${t}`
@@ -102,7 +129,7 @@ function doneCaption(job: ProductionJob, step: CrewStep, s: JobStepRecord): stri
       return s.errorMsg ? `画好 ${ok} 张，${s.errorMsg}` : `画好 ${ok} 张 · ${t}`
     }
     case 'delivery':
-      return '已交付'
+      return jobTag(job.status, job.needsReview, job.deliveryStatus).label
   }
 }
 
@@ -130,7 +157,7 @@ export function liveCaption(step: CrewStep, attempt: number, runs: AiRun[]): str
     case 'illustration':
       return run ? `正在画第 ${run.attempt} 张` : '准备画图'
     case 'delivery':
-      return '打包成品'
+      return '检查成品与交付'
   }
 }
 

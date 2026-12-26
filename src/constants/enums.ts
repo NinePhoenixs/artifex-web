@@ -43,7 +43,7 @@ export const FALLBACK_ENUMS: EnumDict = {
 
 /** 应用类型卡片上的副标题。后端只给 label + available。 */
 export const APP_TYPE_DESC: Record<string, string> = {
-  article: '文章 · 图文笔记',
+  article: '文章、笔记，均可选配图',
   video: '视频脚本 · 分镜',
   audio: '播客 · 口播稿',
   slides: '演示文稿',
@@ -55,12 +55,12 @@ export const APP_TYPE_DESC: Record<string, string> = {
  */
 export const SOURCE_MODE_DESC: Record<string, string> = {
   automatic: '系统按主题检索资料，本次提供的资料一并使用',
-  user_first: '优先用你提供的资料，不足时再检索补充',
-  user_only: '只用你提供的资料，不联网检索',
+  user_first: '你提供的资料排在前面，检索结果作补充',
+  user_only: '不联网检索，试产时可粘贴参考资料',
 }
 
 /** 版式的说明。 */
 export const LAYOUT_DESC: Record<string, string> = {
-  note: '短文分点、带 emoji，3:4 竖图一组，图和字分开放',
-  article: '长文分小标题，横图插在正文里，可带表格和列表',
+  note: '短文分点，可选配图，图片单独成组',
+  article: '适合博客、公众号，可分节和插图',
 }
