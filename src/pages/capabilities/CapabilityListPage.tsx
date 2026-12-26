@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { PlusOutlined } from '@ant-design/icons'
-import { Alert, App, Button, Card, Popconfirm, Segmented, Table, Tag, Typography } from 'antd'
+import { Alert, App, Button, Card, Grid, Popconfirm, Segmented, Table, Tag, Typography } from 'antd'
 import type { TableColumnsType } from 'antd'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { copyCapability, listCapabilities, updateCapability } from '@/api/endpoints'
@@ -28,6 +28,7 @@ const ALL = 'all'
 export default function CapabilityListPage() {
   const { message } = App.useApp()
   const { can, isPlatformAdmin } = useSession()
+  const compact = !Grid.useBreakpoint().xl
   const onError = useApiError()
   const client = useQueryClient()
   const enums = useEnums()
@@ -73,17 +74,22 @@ export default function CapabilityListPage() {
       title: '能力',
       key: 'name',
       render: (_, c) => (
-        <div>
+        <div style={{ overflowWrap: 'anywhere' }}>
           <Typography.Text strong>{c.name}</Typography.Text>
+          {compact && <Tag color={STATUS_META[c.status].color} style={{ marginLeft: 8 }}>{STATUS_META[c.status].label}</Tag>}
           <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
             {c.summary}
           </Typography.Text>
+          {compact && <Typography.Text type="secondary" style={{ display: 'block', marginTop: 4, fontSize: 12 }}>
+            {[KIND_LABEL[c.kind], c.appTypes.map(appTypeLabel).join('、') || '通用', stageLabel(c.recommendStage), ORIGIN_LABEL[c.origin]].join(' · ')}
+          </Typography.Text>}
         </div>
       ),
     },
-    { title: '种类', dataIndex: 'kind', width: 80, render: (k: CapabilityKind) => KIND_LABEL[k] },
+    { title: '种类', dataIndex: 'kind', responsive: ['xl'], width: 80, render: (k: CapabilityKind) => KIND_LABEL[k] },
     {
       title: '适用',
+      responsive: ['xl'],
       dataIndex: 'appTypes',
       width: 140,
       render: (types: AppType[]) =>
@@ -97,10 +103,11 @@ export default function CapabilityListPage() {
           ))
         ),
     },
-    { title: '推荐阶段', dataIndex: 'recommendStage', width: 96, render: stageLabel },
-    { title: '来源', dataIndex: 'origin', width: 96, render: (o: Capability['origin']) => ORIGIN_LABEL[o] },
+    { title: '推荐阶段', dataIndex: 'recommendStage', responsive: ['xl'], width: 96, render: stageLabel },
+    { title: '来源', dataIndex: 'origin', responsive: ['xl'], width: 96, render: (o: Capability['origin']) => ORIGIN_LABEL[o] },
     {
       title: '状态',
+      responsive: ['xl'],
       dataIndex: 'status',
       width: 96,
       render: (s: Capability['status']) => <Tag color={STATUS_META[s].color}>{STATUS_META[s].label}</Tag>,
@@ -108,7 +115,7 @@ export default function CapabilityListPage() {
     {
       title: '',
       key: 'action',
-      width: 80,
+      width: isPlatformAdmin ? 80 : compact ? 116 : 136,
       align: 'right',
       render: (_, c) =>
         !can.edit ? null : c.origin === 'platform' && !isPlatformAdmin ? (
@@ -138,7 +145,7 @@ export default function CapabilityListPage() {
   ]
 
   return (
-    <div style={{ padding: 24, maxWidth: 1280, margin: '0 auto', width: '100%' }}>
+    <div style={{ padding: compact ? 12 : 24, maxWidth: 1280, margin: '0 auto', width: '100%' }}>
       <CenterTabs />
       <div style={{ display: 'flex', alignItems: 'flex-start', marginBottom: 20 }}>
         <div>
@@ -170,13 +177,16 @@ export default function CapabilityListPage() {
       )}
 
       <Card styles={{ body: { padding: 0 } }}>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center', padding: 16, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center', padding: compact ? 8 : 16, flexWrap: 'wrap' }}>
           <Segmented
+            size={compact ? 'small' : undefined}
+            style={{ maxWidth: '100%', overflowX: 'auto' }}
             value={appType}
             onChange={(v) => setAppType(v as AppType | typeof ALL)}
             options={[{ value: ALL, label: '全部' }, ...enums.options('appType')]}
           />
           <Segmented
+            size={compact ? 'small' : undefined}
             value={kind}
             onChange={(v) => setKind(v as CapabilityKind | typeof ALL)}
             options={[
@@ -193,7 +203,9 @@ export default function CapabilityListPage() {
         </div>
         <Table
           rowKey="capabilityId"
-          columns={columns}
+          size={compact ? 'small' : undefined}
+          tableLayout={compact ? 'fixed' : undefined}
+          columns={can.edit ? columns : columns.filter((column) => column.key !== 'action')}
           dataSource={data?.items ?? []}
           loading={isLoading}
           pagination={false}

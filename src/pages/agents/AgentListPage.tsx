@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { BookOutlined, PlusOutlined, ToolOutlined } from '@ant-design/icons'
-import { Alert, Button, Card, Table, Tag, Typography } from 'antd'
+import { Alert, Button, Card, Grid, Table, Tag, Typography } from 'antd'
 import type { TableColumnsType } from 'antd'
 import type { Agent } from '@/api/types'
 import { USAGE_LABEL } from '@/constants/stage'
@@ -15,6 +15,7 @@ import { useSession } from '@/session/SessionContext'
  */
 export default function AgentListPage() {
   const { can } = useSession()
+  const compact = !Grid.useBreakpoint().xl
   const { data, isLoading, isError, error, refetch } = useAgents()
   const [editing, setEditing] = useState<string | 'new' | null>(null)
 
@@ -23,16 +24,21 @@ export default function AgentListPage() {
       title: 'Agent',
       key: 'name',
       render: (_, a) => (
-        <div>
+        <div style={{ overflowWrap: 'anywhere' }}>
           <Typography.Text strong>{a.name}</Typography.Text>
           {a.origin === 'platform' && <Tag style={{ marginLeft: 8 }}>系统自带</Tag>}
           <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>{a.description}</Typography.Text>
+          {compact && <Typography.Text type="secondary" style={{ display: 'block', marginTop: 4, fontSize: 12 }}>
+            {a.modelLabel} · {a.recommendStage ? USAGE_LABEL[a.recommendStage] : '不限'} · {a.usedByRecipes} 个配方在用
+            <br />自带能力：{a.capabilities.map((c) => c.name ?? c.capabilityId).join('、') || '无'}
+          </Typography.Text>}
         </div>
       ),
     },
-    { title: '大脑', dataIndex: 'modelLabel', width: 190 },
+    { title: '大脑', dataIndex: 'modelLabel', responsive: ['xl'], width: 190 },
     {
       title: '自带能力',
+      responsive: ['xl'],
       key: 'caps',
       render: (_, a) =>
         a.capabilities.length === 0 ? (
@@ -45,12 +51,14 @@ export default function AgentListPage() {
     },
     {
       title: '常用在',
+      responsive: ['xl'],
       key: 'stage',
       width: 100,
       render: (_, a) => (a.recommendStage ? USAGE_LABEL[a.recommendStage] : '不限'),
     },
     {
       title: '配方在用',
+      responsive: ['xl'],
       dataIndex: 'usedByRecipes',
       width: 96,
       align: 'right',
@@ -65,7 +73,7 @@ export default function AgentListPage() {
   ]
 
   return (
-    <div style={{ padding: 24, maxWidth: 1280, margin: '0 auto', width: '100%' }}>
+    <div style={{ padding: compact ? 12 : 24, maxWidth: 1280, margin: '0 auto', width: '100%' }}>
       <CenterTabs />
       <div style={{ display: 'flex', alignItems: 'flex-start', marginBottom: 20 }}>
         <div>
@@ -87,6 +95,8 @@ export default function AgentListPage() {
       <Card styles={{ body: { padding: 0 } }}>
         <Table
           rowKey="agentId"
+          size={compact ? 'small' : undefined}
+          tableLayout={compact ? 'fixed' : undefined}
           columns={columns}
           dataSource={data?.items ?? []}
           loading={isLoading}

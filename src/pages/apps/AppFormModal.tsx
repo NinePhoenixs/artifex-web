@@ -82,7 +82,7 @@ export default function AppFormModal({ open, editing, onClose }: Props) {
       <Typography.Paragraph type="secondary" style={{ marginTop: -4 }}>
         {isEdit
           ? '内容类型创建后不能改，换一类内容请新建应用。'
-          : '一个应用对应一类内容。目前开放图文，视频、音频等类型敬请期待。'}
+          : '一个应用对应一类内容。创建后，在配方里设置如何搜集资料、创作、检查和交付。'}
       </Typography.Paragraph>
 
       <Form
