@@ -1,15 +1,18 @@
+/** @author Codex 成品检查、复制与过程记录 */
 import { useState, type ReactNode } from 'react'
-import { CopyOutlined, DownloadOutlined } from '@ant-design/icons'
-import { App, Button, Modal } from 'antd'
-import { jobImagesZipUrl } from '@/api/endpoints'
+import { CopyOutlined } from '@ant-design/icons'
+import { App, Button, Modal, Tooltip } from 'antd'
+import PackageActions, { DownloadImages } from './PackageActions'
 import type { AiRun, ProductionJob } from '@/api/types'
-import { stepResults } from '@/components/jobArtifacts'
+import { deliveryIssues, finalReview, stepResults } from '@/components/jobArtifacts'
+import { DONE, jobTag } from '@/components/jobStatus'
 import RunTrace from '@/components/RunTrace'
 import { sumUsage, usageText } from '@/components/usage'
 import { CREW } from '@/components/crew/characters'
 import { CREW_OF, type CrewStep, clock, friendlyError, isRevision } from '@/components/crew/derive'
 import { useSession } from '@/session/SessionContext'
-import { type PreviewContent, absUrl, articleHtml, articleMarkdown, noteText, topicsText } from './content'
+import { type PreviewContent, absUrl, articleHtml, articleMarkdown, downloadText, noteText, topicsText } from './content'
+import DraftReview from './ReviewItems'
 
 /** 成品右侧：拿去用、检查、资料、生产过程。 */
 export default function ResultSide({ job, runs, c, processOpen, onProcessToggle }: {
@@ -20,47 +23,45 @@ export default function ResultSide({ job, runs, c, processOpen, onProcessToggle 
   processOpen: boolean
   onProcessToggle: (open: boolean) => void
 }) {
-  const report = stepResults(job, 'review_report').at(-1)?.content
+  const check = job.deliverable?.content.check
+  const report = finalReview(job)
   const materials = stepResults(job, 'material_list').at(-1)?.content.items ?? []
   const [refsOpen, setRefsOpen] = useState(false)
   const [traceOpen, setTraceOpen] = useState(false)
   const { isPlatformAdmin } = useSession()
-  const passed = report ? report.items.filter((i) => i.passed).length : 0
 
   return (
     <div className="pv-side">
+      {check && (
+        <section className="block">
+          <div className="label">成品检查</div>
+          <div style={{ fontSize: 13, lineHeight: 1.7 }}>
+            {deliveryIssues(job).map((issue) => <div key={issue} style={{ color: check.status === 'incomplete' ? '#b13c26' : '#95640b' }}>{issue}</div>)}
+            {check.status !== 'review' && <div>正文可用{check.verifiedImages > 0 && ` · ${check.verifiedImages} 张图片已核对`}。</div>}
+            {check.verifiedImages > 0 && (
+              <div style={{ color: '#687486' }}>图片内容与文字是否相符：未检查</div>
+            )}
+          </div>
+        </section>
+      )}
+      {report && !report.passed && <DraftReview report={report} />}
       {c && (
         <section className="block">
           <div className="label">拿去用</div>
           {c.layout === 'article' ? <ArticleActions job={job} c={c} /> : <NoteActions job={job} c={c} />}
+          {c.delivered && <PackageActions key={job.jobId} job={job} />}
         </section>
       )}
 
-      {report && (
-        <section className="block">
-          <div className="label">
-            检查
-            <span className={`pv-pill${report.passed ? '' : ' bad'}`}>{passed} / {report.items.length} 通过</span>
-          </div>
-          <ul className="pv-check">
-            {report.items.map((it, i) => (
-              <li key={i} className={it.passed ? '' : 'bad'}>
-                {it.text}
-                {it.byRule && <small>系统计数：{it.reason}</small>}
-                {!it.byRule && !it.passed && (it.reason || it.quote) && <small>{it.reason}{it.quote && ` 原句「${it.quote}」`}</small>}
-                {!it.passed && it.fix && <small>怎么改：{it.fix}</small>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {report?.passed && <DraftReview report={report} />}
 
       {materials.length > 0 && (
         <Fold title="资料" aside={`${materials.length} 条`} open={refsOpen} onToggle={setRefsOpen}>
           <ul className="pv-refs">
             {materials.map((m) => (
               <li key={m.no}>
-                {m.url ? <a href={m.url} target="_blank" rel="noreferrer">{m.title || m.url}</a> : m.title}
+                {hostOf(m.url) ? <a href={m.url} target="_blank" rel="noreferrer">{m.title || m.url}</a> : m.title}
+                {!hostOf(m.url) && m.excerpt && <small style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{m.excerpt}</small>}
                 <small>{[hostOf(m.url), m.publishedAt].filter(Boolean).join(' · ')}</small>
               </li>
             ))}
@@ -69,15 +70,16 @@ export default function ResultSide({ job, runs, c, processOpen, onProcessToggle 
       )}
 
       {job.steps.length > 0 && (
-        <Fold title="生产过程" aside={processAside(runs)} open={processOpen} onToggle={onProcessToggle}>
+        <Fold title="生产过程" aside={processAside(runs, job)} open={processOpen} onToggle={onProcessToggle}>
           <ul className="pv-steps">
             {job.steps.map((s, i) => {
-              const crew = s.step in CREW_OF ? CREW[CREW_OF[s.step as CrewStep]].name : '决策'
+              const crew = s.step === 'delivery' && check ? '成品检查' : s.step in CREW_OF ? CREW[CREW_OF[s.step as CrewStep]].name : '决策'
               const revision = isRevision(s)
               const what = s.status === 'running' ? '进行中'
                 : revision ? '没过，退回去改'
                   : s.status === 'failed' ? clip(friendlyError(s.errorMsg ?? '') || '没做成', 60)
-                    : s.attempt > 1 ? `第 ${s.attempt} 次 · 完成` : '完成'
+                    : s.step === 'delivery' ? jobTag(job.status, job.needsReview, job.deliveryStatus).label
+                      : s.errorMsg ? friendlyError(s.errorMsg) : s.attempt > 1 ? `第 ${s.attempt} 次 · 完成` : '完成'
               return (
                 <li key={i} className={s.status === 'running' ? 'now' : s.status === 'failed' && !revision ? 'bad' : ''}>
                   <b>{crew}</b><span>{what}</span><span className="t">{s.status === 'running' ? '' : clock(s.costMs)}</span>
@@ -109,9 +111,7 @@ function NoteActions({ job, c }: { job: ProductionJob; c: PreviewContent }) {
         <Button onClick={() => copy(c.title, '已复制标题')}>复制标题</Button>
         <Button disabled={!c.tags.length} onClick={() => copy(topicsText(c.tags), '已复制话题')}>复制话题</Button>
       </div>
-      <Button icon={<DownloadOutlined />} disabled={!c.delivered || !c.files.length} href={jobImagesZipUrl(job.jobId)}>
-        下载图片{c.files.length ? ` · ${c.files.length} 张` : ''}
-      </Button>
+      {c.files.length > 0 && <DownloadImages job={job} count={c.files.length} />}
       <p className="tip">文案连标题和话题一起复制，粘进小红书正文即可</p>
     </div>
   )
@@ -130,27 +130,23 @@ function ArticleActions({ job, c }: { job: ProductionJob; c: PreviewContent }) {
       } else {
         await navigator.clipboard.writeText(md)
       }
-      message.success('已复制全文（带格式和图），可以直接粘进公众号编辑器')
+      message.success('已复制全文')
     } catch {
       message.error('复制失败，浏览器没给剪贴板权限')
     }
   }
   const exportMd = () => {
-    const blob = new Blob([articleMarkdown(c, (f) => absUrl(f))], { type: 'text/markdown;charset=utf-8' })
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = `${(c.title || '成稿').replace(/[\\/:*?"<>|]/g, '')}.md`
-    a.click()
-    URL.revokeObjectURL(a.href)
+    downloadText(c.title, articleMarkdown(c, (f) => absUrl(f)), 'md')
   }
   return (
     <div className="actions">
       <Button type="primary" size="large" icon={<CopyOutlined />} onClick={copyRich}>复制全文</Button>
-      <div className="row2">
-        <Button onClick={exportMd}>导出 Markdown</Button>
-        <Button icon={<DownloadOutlined />} disabled={!c.delivered || !c.files.length} href={jobImagesZipUrl(job.jobId)}>下载图片</Button>
+      <div className={c.files.length ? 'row2' : undefined}>
+        <Tooltip title={c.files.length ? '图片链接需要登录。离线使用请下载成品包。' : undefined}>
+          <Button block onClick={exportMd}>导出 Markdown</Button>
+        </Tooltip>
+        {c.files.length > 0 && <DownloadImages job={job} />}
       </div>
-      <p className="tip">带格式和图复制，粘进公众号编辑器即可</p>
     </div>
   )
 }
@@ -184,11 +180,11 @@ function Fold({ title, aside, open, onToggle, children }: {
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 
 function hostOf(url: string): string {
-  try { return url ? new URL(url).host : '' } catch { return '' }
+  try { return /^https?:\/\//i.test(url) ? new URL(url).host : '' } catch { return '' }
 }
 
 /** 生产过程那一行的小字：还没有一步做完时写「进行中」，不显示 0 秒 0 token。 */
-function processAside(runs: Parameters<typeof sumUsage>[0]) {
+function processAside(runs: Parameters<typeof sumUsage>[0], job: ProductionJob) {
   const u = sumUsage(runs)
-  return u.tokens === 0 && u.ms === 0 ? '进行中' : usageText(u)
+  return u.tokens === 0 && u.ms === 0 ? (DONE.includes(job.status) ? '已结束' : '进行中') : usageText(u)
 }
