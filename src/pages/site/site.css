@@ -36,7 +36,7 @@
 .ws-dark .ws-ghost.ant-btn:hover { opacity: 1; background: transparent; }
 
 /* ---------- logo ---------- */
-.ws-logo { display: inline-flex; align-items: center; gap: 8px; font-weight: 650; font-size: 17px; letter-spacing: .02em; color: var(--semi-color-text-0); }
+.ws-logo { display: inline-flex; align-items: center; gap: 8px; font-weight: 650; font-size: 17px; white-space: nowrap; color: var(--semi-color-text-0); }
 .ws-logo svg { display: block; }
 
 /* ---------- 顶部导航 ---------- */
@@ -83,11 +83,12 @@
   background-size: 56px 56px; opacity: .45;
   -webkit-mask-image: radial-gradient(ellipse 60% 70% at 50% 0%, #000 20%, transparent 75%); mask-image: radial-gradient(ellipse 60% 70% at 50% 0%, #000 20%, transparent 75%); }
 .ws-hero > * { position: relative; }
-.ws-hero h1 { font-size: 56px; line-height: 1.12; letter-spacing: -.02em; font-weight: 700; margin: 0 auto; max-width: 900px; }
+.ws-hero h1 { font-size: 56px; line-height: 1.12; font-weight: 700; margin: 0 auto; max-width: 900px; text-wrap: balance; }
 .ws-hero .lede { font-size: 19px; line-height: 1.7; color: var(--semi-color-text-2); margin: 22px auto 0; max-width: 720px; }
 .ws-ask { display: flex; align-items: center; gap: 8px; max-width: 620px; margin: 40px auto 0; padding: 6px 6px 6px 8px; border: 1px solid var(--semi-color-border); border-radius: 14px; background: var(--semi-color-bg-0); box-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 8px 24px -12px rgba(0, 0, 0, .12); transition: border-color .2s, box-shadow .2s; }
 .ws-ask:focus-within { border-color: var(--semi-color-primary); box-shadow: 0 0 0 3px var(--semi-color-primary-light-default); }
 .ws-ask .ant-input { background: transparent !important; border: 0 !important; box-shadow: none !important; font-size: 15px; }
+.ws-no-demo { margin-top: 12px; color: var(--semi-color-text-2); font-size: 14px; }
 .ws-try { margin-top: 16px; font-size: 13px; color: var(--semi-color-text-3); display: flex; justify-content: center; align-items: center; gap: 2px; flex-wrap: wrap; }
 .ws-try button { border: 0; background: none; font: inherit; color: var(--semi-color-text-2); padding: 4px 8px; border-radius: 6px; cursor: pointer; transition: color .15s, background .15s; }
 .ws-try button:hover { color: var(--semi-color-text-0); background: var(--semi-color-fill-0); }
@@ -107,20 +108,22 @@
 .ws-aw-sb .gp { font-size: 11.5px; color: var(--semi-color-text-3); margin: 14px 10px 4px; }
 .ws-aw-steps { border-right: 1px solid var(--semi-color-border); padding: 18px 16px; }
 .ws-aw-steps .cap { font-size: 12px; color: var(--semi-color-text-3); margin-bottom: 10px; }
-.ws-step { display: flex; gap: 10px; padding: 7px 0; position: relative; opacity: .42; transition: opacity .3s; }
-.ws-step::before { content: ""; position: absolute; left: 8px; top: 27px; bottom: -7px; width: 1px; background: var(--semi-color-border); }
+.ws-step { display: flex; gap: 10px; padding: 12px 0; position: relative; opacity: .6; transition: opacity .3s; }
+.ws-step::before { content: ""; position: absolute; left: 8px; top: 32px; bottom: -7px; width: 1px; background: var(--semi-color-border); }
 .ws-step:last-child::before { display: none; }
 .ws-step .nd { width: 17px; height: 17px; flex: none; border-radius: 50%; border: 1.5px solid var(--semi-color-fill-2); display: grid; place-items: center; font-size: 10px; background: var(--semi-color-bg-0); color: var(--semi-color-bg-0); transition: all .3s; }
 .ws-step b { display: block; font-size: 13px; font-weight: 550; line-height: 17px; }
-.ws-step small { display: block; font-size: 11.5px; color: var(--semi-color-text-3); margin-top: 2px; }
-.ws-step.now, .ws-step.done, .ws-step.back { opacity: 1; }
+.ws-step small { display: block; font-size: 12px; color: var(--semi-color-text-2); margin-top: 4px; }
+.ws-step.now, .ws-step.done { opacity: 1; }
 .ws-step.now .nd { border-color: var(--semi-color-primary); box-shadow: 0 0 0 4px var(--semi-color-primary-light-default); }
 .ws-step.done .nd { background: var(--semi-color-text-0); border-color: var(--semi-color-text-0); }
-.ws-step.back .nd { background: var(--semi-color-warning); border-color: var(--semi-color-warning); }
 .ws-aw-main { padding: 20px 24px; min-width: 0; }
-.ws-aw-main .ttl { font-size: 17px; font-weight: 600; }
+.ws-aw-main .ttl { font-size: 17px; font-weight: 600; text-wrap: balance; }
+.ws-aw-main .ant-tag { min-width: 88px; text-align: center; }
+.ws-demo-status small { display: none; }
 .ws-stream { margin-top: 16px; font-size: 14.5px; line-height: 1.95; color: var(--semi-color-text-1); min-height: 116px; }
 .ws-stream .w { animation: wsFade .35s var(--ws-ease) both; }
+.ws-stream .pending { visibility: hidden; }
 @keyframes wsFade { from { opacity: 0; filter: blur(3px); } to { opacity: 1; filter: none; } }
 .ws-caret { display: inline-block; width: 2px; height: 1em; background: var(--semi-color-primary); vertical-align: -2px; margin-left: 2px; animation: wsBlink 1s steps(2) infinite; }
 @keyframes wsBlink { 50% { opacity: 0; } }
@@ -248,6 +251,7 @@
 .ws-auth-l { display: flex; flex-direction: column; padding: 28px 48px; }
 .ws-auth-form { width: 100%; max-width: 380px; margin: auto; padding: 40px 0; }
 .ws-auth-form h1 { font-size: 28px; font-weight: 650; margin: 0; }
+.ws-auth-form a { display: inline-block; white-space: nowrap; }
 .ws-sso { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 28px; }
 .ws-auth-r { margin: 12px; border-radius: 20px; padding: 64px 56px; display: flex; flex-direction: column; justify-content: flex-end; position: relative; overflow: hidden; }
 .ws-auth-r blockquote { margin: 0; font-size: 24px; line-height: 1.65; font-weight: 500; max-width: 520px; }
@@ -263,14 +267,45 @@
 
 /* ---------- 响应式 ---------- */
 @media (max-width: 960px) {
+  .ws-nav .ws-wrap { justify-content: space-between; gap: 12px; }
   .ws-links { display: none; }
   .ws-hero h1 { font-size: 38px; } .ws-h h2, .ws-cta h2 { font-size: 30px; }
-  .ws-aw { grid-template-columns: 1fr; } .ws-aw-sb, .ws-aw-steps { display: none; }
+  .ws-win { scroll-margin-top: 76px; }
+  .ws-aw { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .ws .ws-aw-main .row { align-items: flex-start; flex-direction: column; }
+  .ws-demo-status { display: flex; align-items: center; gap: 6px; }
+  .ws-demo-status small { display: block; color: var(--semi-color-text-2); font-size: 12px; }
+  .ws-aw-sb, .ws-aw-steps .cap, .ws-step::before, .ws-step small, .ws-step .nd { display: none; }
+  .ws-aw-steps { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; padding: 12px 16px 0; border: 0; }
+  .ws-step { justify-content: center; padding: 0 0 8px; border-bottom: 2px solid var(--gp-line); }
+  .ws-step.now { color: var(--gp-ink); border-color: currentColor; }
+  .ws-step.done { border-color: var(--semi-color-success); }
+  .ws-step b { font-size: 12px; white-space: nowrap; }
   .ws-story, .ws-pd, .ws-auth { grid-template-columns: 1fr; }
   .ws-pin { display: none; }
   .ws-bento, .ws-foot .cols { grid-template-columns: 1fr 1fr; }
   .ws-bn.w2, .ws-bn.w3, .ws-bn.w4 { grid-column: span 2; }
   .ws-auth-r { display: none; }
+}
+
+@media (max-width: 520px) {
+  .ws-nav .ws-wrap, .ws-hero .ws-wrap, .ws-shot { padding-inline: 16px; }
+  .ws-hero { padding-top: 52px; }
+  .ws-hero h1 { font-size: 32px; line-height: 1.25; }
+  .ws-hero .lede { font-size: 16px; margin-top: 16px; }
+  .ws-ask { margin-top: 24px; }
+  .ws-shot { margin-top: 36px; }
+  .ws-win .chrome i { display: none; }
+  .ws-win .chrome .url { padding-inline: 8px; }
+  .ws-aw-main { padding: 16px; }
+  .ws-aw-main .ttl { font-size: 16px; }
+  .ws-stream { line-height: 1.75; }
+  .ws-chk { min-height: 112px; align-content: start; }
+  .ws-chk > div { font-size: 12px; gap: 5px; padding: 6px; text-wrap: balance; }
+}
+
+@media (max-width: 360px) {
+  .ws-chk { grid-template-columns: 1fr; min-height: 164px; }
 }
 
 /* ---------- 减少动效 ---------- */
@@ -328,7 +363,7 @@
    覆盖旧规则一律挂在 .ws-auth.v2 /    ====================================================================== */
 
 /* ---------------- 登录 / 注册：左侧 ---------------- */
-.ws-auth.v2 .ws-auth-l { display: grid; grid-template-rows: auto 1fr auto; padding: 28px 48px; min-height: 100vh; }
+.ws-auth.v2 .ws-auth-l { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; padding: 28px 48px; min-height: 100vh; }
 .ws-auth.v2 .ws-auth-logo { justify-self: start; }
 .ws-auth.v2 .ws-auth-main { display: flex; align-items: center; justify-content: center; min-height: 0; }
 .ws-auth.v2 .ws-auth-form { width: 380px; max-width: 100%; margin: 0; padding: 32px 0; }
@@ -360,14 +395,14 @@
 .ws-job-demo .hd { display: flex; gap: 10px; font-size: 12px; opacity: .62; }
 .ws-job-demo .hd .mono { font-size: 12px; }
 .ws-job-demo .tt { margin-top: 8px; font-size: 17px; font-weight: 600; line-height: 1.5; }
-.ws-job-demo .st6 { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 18px; }
-.ws-job-demo .st6 > div { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.ws-job-demo .st6 i { display: block; height: 3px; border-radius: 2px; background: color-mix(in srgb, currentColor 16%, transparent); transition: background .35s var(--ws-ease); }
-.ws-job-demo .st6 span { font-size: 12px; white-space: nowrap; opacity: .45; transition: opacity .35s var(--ws-ease); }
-.ws-job-demo .st6 .on i { background: color-mix(in srgb, currentColor 80%, transparent); }
-.ws-job-demo .st6 .on span { opacity: .75; }
-.ws-job-demo .st6 .now i { background: var(--semi-color-primary); }
-.ws-job-demo .st6 .now span { opacity: 1; }
+.ws-job-demo .phases { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin-top: 18px; }
+.ws-job-demo .phases > div { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ws-job-demo .phases i { display: block; height: 3px; border-radius: 2px; background: color-mix(in srgb, currentColor 16%, transparent); transition: background .35s var(--ws-ease); }
+.ws-job-demo .phases span { font-size: 12px; white-space: nowrap; opacity: .55; transition: opacity .35s var(--ws-ease); }
+.ws-job-demo .phases .on i { background: color-mix(in srgb, currentColor 80%, transparent); }
+.ws-job-demo .phases .on span { opacity: .75; }
+.ws-job-demo .phases .now i { background: var(--semi-color-primary); }
+.ws-job-demo .phases .now span { opacity: 1; }
 .ws-job-demo .ft { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; padding-top: 14px; border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); font-size: 13px; }
 .ws-job-demo .stt { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; }
 .ws-job-demo .stt b { width: 7px; height: 7px; border-radius: 50%; background: var(--semi-color-primary); animation: wsPulse 1.6s ease-in-out infinite; }
@@ -382,6 +417,6 @@
 
 /* ---------------- 减少动效 ---------------- */
 @media (prefers-reduced-motion: reduce) {
-  .ws-job-demo .st6 i, .ws-job-demo .st6 span { transition: none; }
+  .ws-job-demo .phases i, .ws-job-demo .phases span { transition: none; }
   .ws-job-demo .stt b { animation: none; }
 }

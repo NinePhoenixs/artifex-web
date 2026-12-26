@@ -95,14 +95,14 @@ export function Count({ to, dec = 0, prefix = '', suffix = '', dur = 1400 }: { t
 }
 
 /** 底部深色行动区 */
-export function CtaBand({ open }: { open: boolean }) {
+export function CtaBand({ open }: { open?: boolean }) {
   const nav = useNavigate()
   return (
     <section className="ws-cta ws-dark" data-reveal>
       <h2>先试产一篇看看</h2>
-      <p className="dim">用邮箱收个验证码就能开始，建好第一份配方当场试产。</p>
+      <p className="dim">{open === false ? '已有账号可直接登录。新用户请从团队邀请链接进入。' : '登录后，建好第一份配方就能试产。'}</p>
       <div className="row">
-        <Button type="primary" size="large" onClick={() => nav('/login')}>{open ? '免费开始' : '登录 / 注册'}</Button>
+        <Button type="primary" size="large" onClick={() => nav('/login')}>{open ? '免费开始' : '登录'}</Button>
         <Button className="ws-ghost" size="large" href="#how">看它怎么工作</Button>
       </div>
     </section>
