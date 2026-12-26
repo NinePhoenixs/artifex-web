@@ -74,7 +74,7 @@ export default function PromptAssist({ stage, recipeName, appTypeName }: Props) 
 
   return (
     <>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 4, margin: '0 0 8px -8px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 4, margin: '0 0 8px -8px' }}>
         <RunButton run={gen} icon={<ThunderboltOutlined />} label="AI 生成" busy="正在生成…" onClick={() => setOpen('generate')} />
         <RunButton run={opt} icon={<EditOutlined />} label="AI 优化" busy="正在优化…" disabled={!prompt && opt.isIdle}
           onClick={openOptimize} />
