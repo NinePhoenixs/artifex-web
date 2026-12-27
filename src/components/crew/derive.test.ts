@@ -13,7 +13,10 @@ const step = (s: Partial<JobStepRecord> & Pick<JobStepRecord, 'step'>): JobStepR
 describe('进度角色的状态', () => {
   it('没开配图就没有画师；开了或已有配图这一步才有', () => {
     expect(crewSteps(job())).toEqual(['material', 'generation', 'review', 'delivery'])
-    expect(crewSteps(job({ recipeSnapshot: { illustration: { enabled: true, count: 2 } } }))).toContain('illustration')
+    expect(crewSteps(job({ recipeSnapshot: { illustration: { enabled: true, count: 2 } } })))
+      .toEqual(['material', 'generation', 'illustration', 'review', 'delivery'])
+    expect(crewSteps(job({ steps: [step({ step: 'review' }), step({ step: 'illustration' })] })))
+      .toEqual(['material', 'generation', 'review', 'illustration', 'delivery'])
   })
 
   it('做完的写结果，正在做的写实时说明，没轮到的在等', () => {

@@ -36,7 +36,7 @@ export function imageSummary(job: ProductionJob) {
   if (!options) return actual ? `有 ${actual} 张图片` : '没有配图设置记录'
   if (!options.enabled) return '本次为纯文字'
   const expected = `要求 ${options.count} 张`
-  const drawing = job.steps.find((s) => s.step === 'illustration')
+  const drawing = job.steps.filter((s) => s.step === 'illustration').at(-1)
   if (!job.deliverable && drawing?.status === 'running') return `${expected}，正在制作`
   if (!job.deliverable && drawing?.status === 'succeeded') return `${expected}，尚未交付`
   if (actual || drawing) {
@@ -77,9 +77,18 @@ export interface GalleryImage {
   error?: string
 }
 
-/** 图集：取配图那一步的图片组（含没画出来的），封面在前；没有图片组（早期的任务）取交付物里的图。 */
+/** 新流程按定稿轮次选图，旧流程只有定稿后的一组图。 */
+export function draftImages(job: ProductionJob) {
+  const first = job.steps.find((s) => s.step === 'illustration' || s.step === 'review')
+  const draft = job.steps.filter((s) => s.results.some((r) =>
+    r.format === 'article_draft' && (!job.finalResultId || r.resultId === job.finalResultId))).at(-1)
+  if (!draft || first?.step === 'review') return stepResults(job, 'image_set').at(-1)
+  return job.steps.find((s) => s.step === 'illustration' && s.attempt === draft.attempt)
+    ?.results.find((r) => r.format === 'image_set')
+}
+
 export function jobImages(job: ProductionJob): GalleryImage[] {
-  const set = stepResults(job, 'image_set').at(-1)
+  const set = draftImages(job)
   if (!set) {
     return [...(job.deliverable?.files ?? [])]
       .sort((a, b) => a.no - b.no)
