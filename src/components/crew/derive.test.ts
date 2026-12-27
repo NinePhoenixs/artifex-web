@@ -69,10 +69,11 @@ describe('进度角色的状态', () => {
 
   it('模型没有按格式返回资料和草稿时，不把字段名当成操作提示', () => {
     expect(friendlyError('找资料没完成: 运行 run-123-1 failed: 结果格式不符合阶段要求：缺少 materials'))
-      .toBe('AI 没有返回资料清单')
-    expect(friendlyError('AI 生成: 结果格式不符合阶段要求：缺少 title, body')).toBe('AI 没有返回标题、正文')
-    expect(friendlyError('AI 生成: 结果格式不符合阶段要求：缺少 title、body')).toBe('AI 没有返回标题、正文')
-    expect(friendlyError('结果格式不符合阶段要求：缺少 items')).toBe('AI 没有返回检查结果')
+      .toBe('未识别到资料清单')
+    expect(friendlyError('AI 生成: 结果格式不符合阶段要求：缺少 title, body')).toBe('未识别到标题、正文')
+    expect(friendlyError('AI 生成: 结果格式不符合阶段要求：缺少 title、body')).toBe('未识别到标题、正文')
+    expect(friendlyError('结果格式不符合阶段要求：缺少 items')).toBe('未识别到检查结果')
+    expect(friendlyError('结果格式不对: 内容不合格式：配图计划序号必须连续，第 1 张实际是 1')).toBe('插图编号错误：1 号留给封面，插图应从 2 号开始')
     expect(friendlyError('结果格式不符合阶段要求：不是 JSON 对象')).toBe('AI 返回的内容格式有误，系统无法读取')
     expect(friendlyError('没有找到 materials 相关的文章')).toBe('没有找到 materials 相关的文章')
   })

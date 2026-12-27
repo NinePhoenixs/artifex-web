@@ -1,4 +1,6 @@
+/** @author Codex 平台管理 */
 import { Tabs, Typography } from 'antd'
+import './traces.css'
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useSession } from '@/session/SessionContext'
 
@@ -21,10 +23,9 @@ export default function AdminLayout() {
   if (!isPlatformAdmin) return <Navigate to="/" replace />
   const active = TABS.filter((t) => pathname === t.key || pathname.startsWith(`${t.key}/`)).sort((a, b) => b.key.length - a.key.length)[0]?.key ?? '/admin'
   return (
-    <div style={{ padding: '24px 24px 0', maxWidth: 1280, margin: '0 auto', width: '100%' }}>
+    <div className={active === '/admin/traces' ? 'admin-traces' : undefined} style={{ padding: '20px 20px 0', maxWidth: active === '/admin/traces' ? 1600 : 1280, margin: '0 auto', width: '100%' }}>
       <Typography.Title level={3} style={{ margin: 0 }}>平台管理</Typography.Title>
-      <Typography.Text type="secondary">注册用户、空间、套餐和用量；观测里看每次生产 AI 调了什么。后台的每次修改都要填原因，记进操作记录。</Typography.Text>
-      <Tabs activeKey={active} items={TABS} onChange={(k) => navigate(k)} style={{ marginTop: 8 }} />
+      <Tabs activeKey={active} items={TABS} onChange={(k) => navigate(k)} />
       <Outlet />
     </div>
   )

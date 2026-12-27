@@ -6,14 +6,11 @@ import { getApp } from '@/api/endpoints'
 import { qk } from '@/api/queryKeys'
 import { brand } from '@/theme'
 
-/**
- * 应用详情：页头 + 标签。
- * 后端还没有的标签灰掉并标「敬请期待」，不注册路由。
- */
+/** @author Codex 应用详情页签 */
 const TABS: { key: string; label: string; soon?: boolean }[] = [
   { key: 'overview', label: '概览', soon: true },
   { key: 'recipes', label: '配方' },
-  { key: 'jobs', label: '生产记录' },
+  { key: 'jobs', label: '本应用记录' },
   { key: 'triggers', label: '什么时候产', soon: true },
   { key: 'delivery', label: '交到哪', soon: true },
   { key: 'settings', label: '设置', soon: true },
@@ -28,7 +25,6 @@ export default function AppLayout() {
     queryFn: () => getApp(appId),
     enabled: Boolean(appId),
   })
-  const current = pathname.includes('/jobs') ? 'jobs' : 'recipes'
   // 编辑配方是一整页工作区，不再显示应用页头与标签
   const editing = /\/recipes\/[^/]+/.test(pathname)
 
@@ -64,8 +60,8 @@ export default function AppLayout() {
         )}
       </div>
       <Tabs
-        activeKey={current}
-        onChange={(k) => navigate(`/apps/${appId}/${k}`)}
+        activeKey={/\/jobs\/?$/.test(pathname) ? 'jobs' : 'recipes'}
+        onChange={(k) => navigate(`/apps/${encodeURIComponent(appId)}/${k}`)}
         items={TABS.map((t) => ({
           key: t.key,
           disabled: t.soon,

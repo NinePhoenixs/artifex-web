@@ -1,4 +1,4 @@
-import { useState } from 'react'
+/** @author Codex 平台观测列表与筛选 */
 import { Button, Card, Input, Segmented, Select, Space, Switch, Table, Tag, Typography } from 'antd'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -37,11 +37,17 @@ export default function TracesPage() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const view = params.get('view') === 'stats' ? 'stats' : 'list'
-  const [range, setRange] = useState('7')
-  const [spaceId, setSpaceId] = useState<string>()
-  const [failed, setFailed] = useState(false)
-  const [minDurationMs, setMinDurationMs] = useState(0)
-  const [q, setQ] = useState('')
+  const range = RANGES.find(r => r.value === params.get('days'))?.value ?? '7'
+  const spaceId = params.get('spaceId') || undefined
+  const failed = params.get('failed') === '1'
+  const minDurationMs = SLOW.find(s => String(s.value) === params.get('slow'))?.value ?? 0
+  const q = params.get('q') ?? ''
+  function change(key: string, value?: string) {
+    const next = new URLSearchParams(params)
+    if (value) next.set(key, value)
+    else next.delete(key)
+    setParams(next, { replace: true })
+  }
   const filter: TraceFilter = { from: since(range), spaceId, failed, minDurationMs, q: q || undefined }
 
   const spaces = useQuery({ queryKey: qk.admin('spaces', { limit: 200 }), queryFn: () => listAdminSpaces({ limit: 200 }) })
@@ -49,20 +55,20 @@ export default function TracesPage() {
 
   return (
     <div style={{ paddingBottom: 24 }}>
-      <Space wrap size={10} style={{ marginBottom: 16 }}>
-        <Segmented value={view} onChange={(v) => setParams(v === 'stats' ? { view: 'stats' } : {})}
+      <Space wrap size={10} style={{ marginBottom: 16, maxWidth: '100%' }}>
+        <Segmented value={view} onChange={(v) => change('view', v === 'stats' ? 'stats' : undefined)}
           options={[{ label: '生产列表', value: 'list' }, { label: '统计', value: 'stats' }]} />
-        <Select value={range} onChange={setRange} options={RANGES} style={{ width: 120 }} />
-        <Select allowClear showSearch placeholder="全部空间" value={spaceId} onChange={setSpaceId} style={{ width: 200 }} optionFilterProp="label"
+        <Select value={range} onChange={v => change('days', v)} options={RANGES} style={{ width: 120 }} />
+        <Select allowClear showSearch placeholder="全部空间" value={spaceId} onChange={v => change('spaceId', v)} style={{ width: 200 }} optionFilterProp="label"
           options={(spaces.data?.items ?? []).map((s) => ({ value: s.spaceId, label: s.name }))} />
         {view === 'list' && <>
-          <Select value={minDurationMs} onChange={setMinDurationMs} options={SLOW} style={{ width: 130 }} />
-          <Space size={6}><Switch size="small" checked={failed} onChange={setFailed} /><Typography.Text>只看失败的</Typography.Text></Space>
-          <Input.Search allowClear placeholder="主题、生产编号" style={{ width: 220 }} onSearch={setQ} />
+          <Select value={minDurationMs} onChange={v => change('slow', String(v))} options={SLOW} style={{ width: 130 }} />
+          <Space size={6}><Switch aria-label="只看失败" size="small" checked={failed} onChange={v => change('failed', v ? '1' : undefined)} /><Typography.Text>只看失败</Typography.Text></Space>
+          <Input.Search key={q} defaultValue={q} allowClear placeholder="主题、生产编号" style={{ width: 220 }} onSearch={v => change('q', v)} />
         </>}
       </Space>
       {view === 'stats' ? <TraceStatsView filter={{ from: filter.from, spaceId }} />
-        : <TraceList filter={filter} spaceName={spaceName} onOpen={(r) => navigate(`/admin/traces/${r.bizType}/${r.bizId}`)} />}
+        : <TraceList filter={filter} spaceName={spaceName} onOpen={(r) => navigate(`/admin/traces/${r.bizType}/${r.bizId}`, { state: { fromTraceList: true } })} />}
     </div>
   )
 }
@@ -81,6 +87,7 @@ function TraceList({ filter, spaceName, onOpen }: { filter: TraceFilter; spaceNa
   return (
     <Card styles={{ body: { padding: 0 } }}>
       <Table<TraceSummary>
+        size="middle"
         rowKey="spanId"
         dataSource={rows}
         loading={isLoading}
@@ -93,7 +100,7 @@ function TraceList({ filter, spaceName, onOpen }: { filter: TraceFilter; spaceNa
         columns={[
           {
             title: '主题', key: 'topic',
-            render: (_, r) => <><Typography.Paragraph strong ellipsis={{ rows: 2, tooltip: labelOf(r) }} style={{ margin: 0 }}>{labelOf(r)}</Typography.Paragraph><Typography.Text type="secondary" ellipsis style={{ display: 'block', fontSize: 12 }}>{r.bizId}</Typography.Text></>,
+              render: (_, r) => <><Typography.Paragraph strong ellipsis={{ rows: 2, tooltip: labelOf(r) }} style={{ margin: 0 }}>{labelOf(r)}</Typography.Paragraph><Typography.Text type="secondary" ellipsis={{ tooltip: r.bizId }} style={{ display: 'block', fontSize: 12 }}>{r.bizId}</Typography.Text></>,
           },
           {
             title: '空间 · 应用 · 配方', key: 'where', width: 176,
@@ -112,7 +119,7 @@ function TraceList({ filter, spaceName, onOpen }: { filter: TraceFilter; spaceNa
                 <Tag color={st.color}>{st.label}</Tag>
                 {attempt > 0 && <Typography.Text type="secondary" style={{ fontSize: 12, marginLeft: 2 }}>返修 {attempt} 次</Typography.Text>}
                 {r.badCount > 0 && <Tag color="error" style={{ marginLeft: 6 }}>标了 {r.badCount} 处有问题</Tag>}
-                {r.errorMsg && <Typography.Paragraph type="danger" ellipsis={{ rows: 1, tooltip: failReason(r.errorMsg) }} style={{ margin: '2px 0 0', fontSize: 12 }}>{failReason(r.errorMsg)}</Typography.Paragraph>}
+                {r.errorMsg && <Typography.Paragraph ellipsis={{ rows: 2, tooltip: r.errorMsg }} style={{ margin: '3px 0 0', fontSize: 13, color: '#713b32' }}>{failReason(r.errorMsg)}</Typography.Paragraph>}
               </>
             },
           },
