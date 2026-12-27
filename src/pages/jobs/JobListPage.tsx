@@ -14,21 +14,26 @@ import { DONE, jobTag, jobTitle } from '@/components/jobStatus'
 import { formatRelativeTime } from '@/utils/time'
 import { filterJobs, statusOptions, type KindFilter, type StatusFilter } from './jobFilters'
 
-/**
- * 生产记录：最近 100 条，新的在前。点一条看成稿与 AI 做了什么。
- * 全局入口列出所有应用；应用详情的「生产记录」标签只列这个应用的。
- */
-export default function JobListPage({ reviewOnly = false, observing = false }: { reviewOnly?: boolean; observing?: boolean }) {
-  const { appId } = useParams<{ appId?: string }>()
+/** 应用筛选交给服务端，避免从全空间最近记录里漏掉较早的任务。 */
+export default function JobListPage({ reviewOnly = false }: { reviewOnly?: boolean }) {
   const compact = !Grid.useBreakpoint().lg
   const [params, setParams] = useSearchParams()
-  const [localJob, setLocalJob] = useState<string | null>(null)
-  const linkedJob = observing ? params.get('jobId') : null
-  const invalidLink = linkedJob !== null && !validJobId(linkedJob)
-  const viewing = observing ? (invalidLink ? null : linkedJob) : localJob
-  const setViewing = (id: string | null) => {
-    if (!observing) return setLocalJob(id)
+  const { appId: currentApp } = useParams()
+  const canSelectApp = !currentApp && !reviewOnly
+  const appFilter = canSelectApp ? params.get('appId') || undefined : undefined
+  const appId = currentApp ?? appFilter
+  const selectApp = (id?: string) => {
     const next = new URLSearchParams(params)
+    if (id) next.set('appId', id)
+    else next.delete('appId')
+    setParams(next, { replace: true })
+  }
+  const linkedJob = params.get('jobId')
+  const invalidLink = linkedJob !== null && !validJobId(linkedJob)
+  const viewing = invalidLink ? null : linkedJob
+  const setViewing = (id: string | null) => {
+    const next = new URLSearchParams(params)
+    next.delete('view')
     if (id) next.set('jobId', id)
     else next.delete('jobId')
     setParams(next, { replace: true })
@@ -43,10 +48,10 @@ export default function JobListPage({ reviewOnly = false, observing = false }: {
     // 有在跑的就隔几秒刷一次，让状态自己走完
     refetchInterval: (q) => (q.state.data?.items.some((j) => !DONE.includes(j.status)) ? 4000 : false),
   })
-  const { data: apps } = useQuery({ queryKey: qk.apps(), queryFn: listApps, enabled: !appId })
+  const { data: apps } = useQuery({ queryKey: qk.apps(), queryFn: listApps, enabled: !currentApp })
   const appName = (id: string) => apps?.items.find((a) => a.appId === id)?.name ?? id
   const rows = filterJobs(data?.items ?? [], search, reviewOnly ? 'review' : status, kind)
-  const filtering = Boolean(search || status !== 'all' || kind !== 'all')
+  const filtering = Boolean(appFilter || search || status !== 'all' || kind !== 'all')
   const limited = data?.items.length === query.limit
   const empty = reviewOnly ? (limited ? `最近 ${query.limit} 条记录中没有需复核的稿件` : '没有需复核的稿件') : '还没有生产记录。'
 
@@ -88,6 +93,8 @@ export default function JobListPage({ reviewOnly = false, observing = false }: {
   const table = (
     <Card styles={{ body: { padding: 0 } }}>
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: 16 }}>
+        {canSelectApp && <Select aria-label="筛选应用" placeholder="全部应用" allowClear value={appFilter} onChange={selectApp}
+          options={apps?.items.map(a => ({ label: a.name, value: a.appId }))} style={{ width: compact ? '100%' : 180 }} />}
         <Segmented<KindFilter> value={kind} onChange={setKind}
           options={[{ label: '全部', value: 'all' }, { label: '正式', value: 'production' }, { label: '试产', value: 'trial' }]} />
         {!reviewOnly && <Select<StatusFilter> aria-label="筛选状态" value={status} options={[...statusOptions]} onChange={setStatus}
@@ -97,7 +104,7 @@ export default function JobListPage({ reviewOnly = false, observing = false }: {
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
           {limited ? `最近 ${query.limit} 条中 ` : ''}{rows.length} 条
         </Typography.Text>
-        {filtering && <Button type="link" size="small" onClick={() => { setKind('all'); setStatus('all'); setSearch('') }}>清空筛选</Button>}
+        {filtering && <Button type="link" size="small" onClick={() => { if (appFilter) selectApp(); setKind('all'); setStatus('all'); setSearch('') }}>清空筛选</Button>}
       </div>
       {invalidLink && <Alert type="warning" title="链接中的任务编号无效" action={<Button onClick={() => setViewing(null)}>清除</Button>} />}
       {isError && <Alert type="warning" title="生产记录加载失败" action={<Button onClick={() => refetch()}>重试</Button>} />}
@@ -120,19 +127,17 @@ export default function JobListPage({ reviewOnly = false, observing = false }: {
 
   return (
     <>
-      {appId ? (
-        table
-      ) : (
+      {currentApp ? table : (
         <div style={{ padding: compact ? 12 : 24, maxWidth: 1280, margin: '0 auto' }}>
           <div style={{ marginBottom: 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Typography.Title level={3} style={{ margin: 0 }}>{observing ? '空间观测' : reviewOnly ? '需复核' : '生产记录'}</Typography.Title>
-            {observing && <Link to="/jobs">生产记录</Link>}
+            <Typography.Title level={3} style={{ margin: 0 }}>{reviewOnly ? '需复核' : '生产记录'}</Typography.Title>
             {reviewOnly && <Link to="/jobs">全部生产记录</Link>}
+            {appId && <Link to={`/apps/${encodeURIComponent(appId)}/recipes`}>返回应用配方</Link>}
           </div>
           {table}
         </div>
       )}
-      <JobDrawer jobId={viewing} observing={observing} onClose={() => setViewing(null)} />
+      <JobDrawer key={viewing ?? ''} jobId={viewing} observing={params.get('view') === 'process'} onClose={() => setViewing(null)} />
     </>
   )
 }

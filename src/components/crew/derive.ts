@@ -87,8 +87,9 @@ export function friendlyError(msg: string): string {
   const missing = /^结果格式不符合阶段要求：缺少 (.+)$/.exec(reason)
   if (missing) {
     const fields = missing[1].split(/[、,]\s*/).map((field) => outputFields.get(field))
-    return fields.every(Boolean) ? `AI 没有返回${fields.join('、')}` : 'AI 返回的内容不完整'
+    return fields.every(Boolean) ? `未识别到${fields.join('、')}` : 'AI 返回的内容格式不符合要求'
   }
+  if (reason.endsWith('配图计划序号必须连续，第 1 张实际是 1')) return '插图编号错误：1 号留给封面，插图应从 2 号开始'
   if (reason === '结果格式不符合阶段要求：不是 JSON 对象') return 'AI 返回的内容格式有误，系统无法读取'
   return reason
 }

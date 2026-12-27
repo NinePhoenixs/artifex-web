@@ -1,16 +1,14 @@
 /** @author Codex 成品检查、复制与过程记录 */
 import { useState, type ReactNode } from 'react'
 import { CopyOutlined } from '@ant-design/icons'
-import { App, Button, Modal, Tooltip } from 'antd'
+import { App, Button, Tooltip } from 'antd'
 import PackageActions, { DownloadImages } from './PackageActions'
 import type { AiRun, ProductionJob } from '@/api/types'
 import { deliveryIssues, finalReview, stepResults } from '@/components/jobArtifacts'
 import { DONE, jobTag } from '@/components/jobStatus'
-import RunTrace from '@/components/RunTrace'
 import { sumUsage, usageText } from '@/components/usage'
 import { CREW } from '@/components/crew/characters'
 import { CREW_OF, type CrewStep, clock, friendlyError, isRevision } from '@/components/crew/derive'
-import { useSession } from '@/session/SessionContext'
 import { type PreviewContent, absUrl, articleHtml, articleMarkdown, downloadText, noteText, topicsText } from './content'
 import DraftReview from './ReviewItems'
 
@@ -27,8 +25,6 @@ export default function ResultSide({ job, runs, c, processOpen, onProcessToggle 
   const report = finalReview(job)
   const materials = stepResults(job, 'material_list').at(-1)?.content.items ?? []
   const [refsOpen, setRefsOpen] = useState(false)
-  const [traceOpen, setTraceOpen] = useState(false)
-  const { isPlatformAdmin } = useSession()
 
   return (
     <div className="pv-side">
@@ -88,16 +84,10 @@ export default function ResultSide({ job, runs, c, processOpen, onProcessToggle 
             })}
           </ul>
           <div className="pv-links">
-            {runs.length > 0 && <button type="button" className="pv-more" onClick={() => setTraceOpen(true)}>看 AI 每一步做了什么 ›</button>}
-            {/* 观测只给平台管理员看：完整的提示词、模型回复、工具参数，新标签页打开，不丢当前这篇 */}
-            {isPlatformAdmin && <a className="pv-more" href={`/admin/traces/production/${job.jobId}`} target="_blank" rel="noreferrer">在观测里看完整调用 ↗</a>}
           </div>
         </Fold>
       )}
 
-      <Modal open={traceOpen} onCancel={() => setTraceOpen(false)} footer={null} width={760} title="AI 每一步做了什么" destroyOnHidden>
-        <RunTrace runs={runs} />
-      </Modal>
     </div>
   )
 }

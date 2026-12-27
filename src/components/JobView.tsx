@@ -1,6 +1,10 @@
 /** @author Codex 生产详情、成品检查和复核提示 */
 import { useRef, useState } from 'react'
 import { EditOutlined, RedoOutlined } from '@ant-design/icons'
+import { TraceWorkspace } from '@/pages/admin/TraceDetailPage'
+import '@/pages/admin/traces.css'
+import RunTrace from './RunTrace'
+import { useSession } from '@/session/SessionContext'
 import { Alert, Button, Drawer, Segmented, Skeleton } from 'antd'
 import ProductionObservation from './ProductionObservation'
 import { useQuery } from '@tanstack/react-query'
@@ -25,7 +29,9 @@ import './preview/preview.css'
 
 /** 生产详情：头部是成品标题，下面一排角色演生产过程，再往下左边成品预览、右边拿去用和过程。试产与生产记录共用。 */
 export function JobDrawer({ jobId, observing = false, onClose }: { jobId: string | null; observing?: boolean; onClose: () => void }) {
-  const [observation, setObservation] = useState(observing)
+  const initialView = observing ? '稿件与配图' : '成品与进度'
+  const [view, setView] = useState(initialView)
+  const { isPlatformAdmin } = useSession()
   const { job, runs, loadError, inaccessible, retry } = useJobWatch(jobId)
   // 「生产过程」展开没有：还在生产时默认展开，做完默认收起；人点过就按人的来（只对当前这个任务）
   const [processPref, setProcessPref] = useState<{ jobId: string | null; open: boolean } | null>(null)
@@ -43,7 +49,7 @@ export function JobDrawer({ jobId, observing = false, onClose }: { jobId: string
   return (
     <Drawer
       open={Boolean(jobId)}
-      onClose={() => { setObservation(observing); onClose() }}
+      onClose={() => { setView(initialView); onClose() }}
       size={1120}
       title={job ? <JobHeader key={job.jobId} job={job} content={c} /> : '生产详情'}
       destroyOnHidden
@@ -55,11 +61,18 @@ export function JobDrawer({ jobId, observing = false, onClose }: { jobId: string
       ) : !job ? (
         <div style={{ padding: 24 }}><Skeleton active paragraph={{ rows: 6 }} /></div>
       ) : <>
-        <div style={{ padding: '10px 20px', borderBottom: '1px solid #e7e7e7' }}>
-          <Segmented aria-label="生产详情视图" options={['成品与进度', '执行观测']} value={observation ? '执行观测' : '成品与进度'}
-            onChange={(value) => setObservation(value === '执行观测')} />
+        <div style={{ padding: '10px 20px', borderBottom: '1px solid #e7e7e7', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+          <Segmented aria-label="生产详情视图" options={['成品与进度', '稿件与配图', '调用过程']} value={view} onChange={setView} />
+          {isPlatformAdmin && view === '调用过程' && <Link to={`/admin/traces/production/${encodeURIComponent(job.jobId)}`} target="_blank" rel="noreferrer">
+            在平台管理中打开
+          </Link>}
         </div>
-        {observation ? <ProductionObservation job={job} runs={runs} /> :
+        {view === '调用过程' ? <div className="admin-traces" style={{ padding: 16, overflowY: 'auto', flex: 1 }}>
+          {isPlatformAdmin && !running
+            ? <TraceWorkspace key={job.jobId} bizType="production" bizId={job.jobId}
+                fallback={<><Alert type="info" title="暂无完整调用链" /><RunTrace runs={runs} /></>} />
+            : <RunTrace runs={runs} />}
+        </div> : view === '稿件与配图' ? <ProductionObservation job={job} /> :
         <div className="pv" style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
           <div className="pv-progress">
             <CrewProgress job={job} runs={runs} onShowProcess={showProcess} />

@@ -1,4 +1,5 @@
-import { createBrowserRouter, Navigate } from 'react-router-dom'
+/** @author Codex 控制台路由与旧任务链接兼容 */
+import { createBrowserRouter, Navigate, useSearchParams } from 'react-router-dom'
 import ComparePage from '@/pages/compare/ComparePage'
 import ConsoleLayout from './layouts/ConsoleLayout'
 import AppLayout from './layouts/AppLayout'
@@ -28,6 +29,12 @@ import TracesPage from '@/pages/admin/TracesPage'
 import BillingPage from '@/pages/billing/BillingPage'
 import InviteCodesPage from './pages/settings/InviteCodesPage'
 import RequireSession from './session/RequireSession'
+
+function LegacyObservation() {
+  const [params] = useSearchParams()
+  const id = params.get('jobId')
+  return <Navigate replace to={id === null ? '/jobs' : `/jobs?${new URLSearchParams({ jobId: id, view: 'process' })}`} />
+}
 
 /**
  * 模板库、开发者，以及应用里的概览 / 什么时候产 / 交到哪 / 设置：
@@ -63,7 +70,7 @@ export const router = createBrowserRouter([
       { path: '/', element: <WorkbenchPage /> },
       { path: '/apps', element: <AppListPage /> },
       { path: '/jobs', element: <JobListPage /> },
-      { path: '/observations', element: <JobListPage key="observations" observing /> },
+      { path: '/observations', element: <LegacyObservation /> },
       { path: '/review', element: <JobListPage key="review" reviewOnly /> },
       { path: '/capabilities', element: <CapabilityListPage /> },
       { path: '/capabilities/agents', element: <AgentListPage /> },

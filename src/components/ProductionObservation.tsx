@@ -5,13 +5,13 @@
  * @date 2026/12/20
  */
 import { Alert, Collapse, Divider, Space, Tag, Typography } from 'antd'
-import type { AiRun, ProductionJob } from '@/api/types'
+import type { ProductionJob } from '@/api/types'
 import { VISUAL_METHODS } from '@/constants/illustration'
 import { friendlyError, revisionSummary } from './crew/derive'
-import { imageSummary, imageUrl, stepResults } from './jobArtifacts'
-import RunTrace from './RunTrace'
+import { imageSummary, imageUrl, lastFailedStep, stepResults } from './jobArtifacts'
 
-export default function ProductionObservation({ job, runs }: { job: ProductionJob; runs: AiRun[] }) {
+export default function ProductionObservation({ job }: { job: ProductionJob }) {
+  const failure = job.status === 'failed' && lastFailedStep(job)?.errorMsg
   const settings = job.recipeSnapshot?.illustration
   const set = stepResults(job, 'image_set').at(-1)
   const drafts = job.steps.filter((s) => s.step === 'generation').flatMap((step) =>
@@ -42,6 +42,7 @@ export default function ProductionObservation({ job, runs }: { job: ProductionJo
         {job.quotaReserved !== undefined && <Tag>{job.quotaReserved ? '提交时预扣 1 篇' : '提交时未预扣'}</Tag>}
         <Typography.Text type="secondary" copyable>{job.jobId}</Typography.Text>
       </Space>
+      {failure && <Alert style={{ marginTop: 14 }} type="error" showIcon title={friendlyError(failure)} />}
       {drafts.length > 0 && <Collapse size="small" style={{ marginTop: 14 }} items={drafts} />}
       <Divider />
       <Typography.Title level={5}>图片制作</Typography.Title>
@@ -65,8 +66,6 @@ export default function ProductionObservation({ job, runs }: { job: ProductionJo
           </div>
         </div>
       })}
-      <Divider />
-      <RunTrace runs={runs} />
     </div>
   )
 }

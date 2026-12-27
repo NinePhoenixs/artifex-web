@@ -1,6 +1,8 @@
+/** @author Codex 控制台导航与平台观测入口 */
 import { useState, type ReactNode } from 'react'
+import { useSession } from '@/session/SessionContext'
 import {
-  ApiOutlined, AppstoreOutlined, AuditOutlined, BookOutlined, ClockCircleOutlined, MonitorOutlined,
+  ApiOutlined, AppstoreOutlined, AuditOutlined, BookOutlined, ClockCircleOutlined, ControlOutlined,
   CreditCardOutlined, HomeOutlined, MenuOutlined, SettingOutlined, ToolOutlined,
 } from '@ant-design/icons'
 import { Breadcrumb, Button, Drawer, Layout, Menu, Tag } from 'antd'
@@ -22,6 +24,7 @@ interface NavItem {
   label: string
   icon: ReactNode
   soon?: boolean
+  adminOnly?: boolean
 }
 
 /**
@@ -39,7 +42,6 @@ const GROUPS: { title?: string; items: NavItem[] }[] = [
     items: [
       { key: '/apps', label: '应用', icon: <AppstoreOutlined /> },
       { key: '/jobs', label: '生产记录', icon: <ClockCircleOutlined /> },
-      { key: '/observations', label: '空间观测', icon: <MonitorOutlined /> },
       { key: 'soon:templates', label: '模板库', icon: <BookOutlined />, soon: true },
       { key: '/capabilities', label: '能力中心', icon: <ToolOutlined /> },
     ],
@@ -47,6 +49,7 @@ const GROUPS: { title?: string; items: NavItem[] }[] = [
   {
     title: '接入与管理',
     items: [
+      { key: '/admin/traces', label: '平台管理', icon: <ControlOutlined />, adminOnly: true },
       { key: 'soon:developers', label: '开发者', icon: <ApiOutlined />, soon: true },
       { key: '/billing', label: '用量与账单', icon: <CreditCardOutlined /> },
       { key: '/settings', label: '团队与设置', icon: <SettingOutlined /> },
@@ -67,8 +70,8 @@ function soonLabel(text: string) {
   )
 }
 
-const MENU: MenuProps['items'] = GROUPS.map((g, i) => {
-  const children = g.items.map((n) => ({
+const menuFor = (admin: boolean): MenuProps['items'] => GROUPS.map((g, i) => {
+  const children = g.items.filter(n => !n.adminOnly || admin).map((n) => ({
     key: n.key,
     icon: n.icon,
     label: n.soon ? soonLabel(n.label) : n.label,
@@ -76,9 +79,12 @@ const MENU: MenuProps['items'] = GROUPS.map((g, i) => {
   }))
   return g.title ? { type: 'group' as const, key: `g${i}`, label: g.title, children } : { type: 'group' as const, key: `g${i}`, children }
 })
+const MENU = menuFor(false)
+const ADMIN_MENU = menuFor(true)
 
 /** 当前路由属于哪个菜单项：最长前缀匹配，工作台只认根路径。 */
 function selectedKey(path: string) {
+  if (path === '/admin' || path.startsWith('/admin/')) return '/admin/traces'
   if (path === '/') return '/'
   return ALL.filter((n) => !n.soon && n.key !== '/' && path.startsWith(n.key))
     .sort((a, b) => b.key.length - a.key.length)[0]?.key ?? '' // 账号设置、邀请码不在菜单里：不高亮
@@ -89,6 +95,7 @@ function selectedKey(path: string) {
  * 不放通知铃铛：还没有通知，不放点不开的控件。
  */
 export default function ConsoleLayout() {
+  const { isPlatformAdmin } = useSession()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const sel = selectedKey(pathname)
@@ -99,7 +106,7 @@ export default function ConsoleLayout() {
       <Menu
         mode="inline"
         selectedKeys={[sel]}
-        items={MENU}
+        items={isPlatformAdmin ? ADMIN_MENU : MENU}
         style={{ border: 'none', padding: '0 8px' }}
         onClick={({ key }) => {
           if (key.startsWith('soon:')) return
@@ -162,7 +169,7 @@ function Crumbs({ path }: { path: string }) {
   if (seg[0] === 'account') items.push({ title: '账号设置' })
   if (seg[0] === 'admin') items.push({ title: '平台管理' })
   if (appId) {
-    const tab = seg[2] === 'jobs' ? '生产记录' : '配方'
+    const tab = seg[2] === 'jobs' ? '本应用记录' : '配方'
     items.push({ title: seg.length > 3 || seg[2] ? <Link to={`/apps/${appId}/recipes`}>{app?.name ?? '应用'}</Link> : app?.name ?? '应用' })
     items.push({ title: seg[3] ? <Link to={`/apps/${appId}/recipes`}>{tab}</Link> : tab })
     if (seg[3]) items.push({ title: seg[3] === 'compare' ? '对比试产' : '编辑配方' })

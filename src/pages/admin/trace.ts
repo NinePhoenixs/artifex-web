@@ -1,4 +1,6 @@
+/** @author Codex 观测记录展示 */
 import type { TraceKind, TraceSpan } from '@/api/types'
+import { friendlyError } from '@/components/crew/derive'
 
 /** 观测页共用：节点的中文名、颜色、耗时和 token 的写法。 */
 
@@ -110,10 +112,20 @@ export function jobResultOf(root: TraceSpan): { label: string; color: string } {
 }
 
 /** 失败原因里的步骤名换成中文：「generation: 超过…」→「写：超过…」 */
+const fields: Record<string, string> = {
+  title: '标题', titleCandidates: '候选标题', body: '正文', tags: '标签', imageHints: '配图提示', items: '检查项',
+}
+
 export function failReason(msg?: string): string {
   if (!msg) return ''
-  const m = msg.match(/^(\w+): ([\s\S]*)$/)
-  return m && STAGE[m[1]] ? `停在「${STAGE[m[1]]}」：${m[2]}` : msg
+  const m = msg.match(/^(\w+):\s*([\s\S]*)$/)
+  if (!m || !STAGE[m[1]]) return msg
+  const step = m[1] === 'generation' ? '写作' : STAGE[m[1]]
+  const reason = m[2].replace(/^(?:AI 生成[:：]\s*)?运行 run-[\w-]+ failed:\s*/, '')
+  const missing = reason.match(/^结果格式不符合阶段要求[:：]\s*缺少\s*([\w、,， ]+)$/)
+  if (!missing) return `${step}失败：${friendlyError(reason)}`
+  const names = missing[1].split(/[、,，]\s*/).map(k => fields[k] ?? k)
+  return `${step}失败：未识别到${names.join('、')}`
 }
 
 /** 把字符串当 JSON 解开，解不开返回 undefined。 */
