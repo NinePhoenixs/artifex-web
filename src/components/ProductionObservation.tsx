@@ -8,12 +8,12 @@ import { Alert, Collapse, Divider, Space, Tag, Typography } from 'antd'
 import type { ProductionJob } from '@/api/types'
 import { VISUAL_METHODS } from '@/constants/illustration'
 import { friendlyError, revisionSummary } from './crew/derive'
-import { imageSummary, imageUrl, lastFailedStep, stepResults } from './jobArtifacts'
+import { draftImages, imageSummary, imageUrl, lastFailedStep } from './jobArtifacts'
 
 export default function ProductionObservation({ job }: { job: ProductionJob }) {
   const failure = job.status === 'failed' && lastFailedStep(job)?.errorMsg
   const settings = job.recipeSnapshot?.illustration
-  const set = stepResults(job, 'image_set').at(-1)
+  const set = draftImages(job)
   const drafts = job.steps.filter((s) => s.step === 'generation').flatMap((step) =>
     step.results.filter((result) => result.format === 'article_draft').map((draft) => {
       const review = job.steps.find((s) => s.step === 'review' && s.attempt === step.attempt)

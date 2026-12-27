@@ -40,7 +40,12 @@ const RUN_STAGE: Partial<Record<CrewStep, AiRun['stage']>> = {
 /** 这次生产要走哪几步：配方开了配图、或已经有配图这一步，才有画师。 */
 export function crewSteps(job: ProductionJob): CrewStep[] {
   const drawing = (!job.needsReview && Boolean(job.recipeSnapshot?.illustration?.enabled)) || job.steps.some((s) => s.step === 'illustration')
-  return ['material', 'generation', 'review', ...(drawing ? ['illustration' as const] : []), 'delivery']
+  if (!drawing) return ['material', 'generation', 'review', 'delivery']
+  // 历史任务按真实执行顺序回放，新任务每一稿都先出图再校审。
+  const first = job.steps.find((s) => s.step === 'illustration' || s.step === 'review')
+  return first?.step === 'review'
+    ? ['material', 'generation', 'review', 'illustration', 'delivery']
+    : ['material', 'generation', 'illustration', 'review', 'delivery']
 }
 
 /** 这次检查没过、自动返修了（不是真失败）。 */
@@ -100,6 +105,10 @@ export function crewSlots(job: ProductionJob, runs: AiRun[]): CrewSlot[] {
   return crewSteps(job).map((step) => {
     const mine = job.steps.filter((s) => s.step === step)
     const last = mine.at(-1)
+    if (step === 'illustration' && running && job.steps.at(-1)?.step === 'generation' && last &&
+      last.attempt < (job.steps.at(-1)?.attempt ?? 0)) {
+      return { step, state: 'wait', caption: '等待新稿', attempt: 0 }
+    }
     if (!last) return { step, state: 'wait', caption: running ? '等待中' : '没轮到', attempt: 0 }
     const attempt = last.attempt
     if (last.status === 'running') return { step, state: 'work', caption: liveCaption(step, attempt, runs), attempt }
